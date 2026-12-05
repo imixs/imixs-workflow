@@ -16,6 +16,7 @@ package org.imixs.workflow;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,6 +73,7 @@ public class ModelManager {
     private final Map<String, ItemCollection> bpmnEntityCache = new ConcurrentHashMap<>();
     private final Map<String, BPMNElement> bpmnElementCache = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> groupCache = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> taskTypeCache = new ConcurrentHashMap<>();
 
     private WorkflowContext workflowContext = null;
     private RuleEngine ruleEngine = null;
@@ -1285,5 +1287,53 @@ public class ModelManager {
             }
         }
         return collector;
+    }
+
+    /**
+     * Returns true if the given task is a start task of its process. A start task
+     * is a task directly following a BPMN Start Event. The definition is the same
+     * as used by {@link #findStartTasks(BPMNModel, String)}.
+     *
+     * @param model  - the BPMN model
+     * @param taskID - the task id
+     * @return true if the task is a start task
+     */
+    public boolean isStartTask(final BPMNModel model, int taskID) {
+        String key = BPMNUtil.getVersion(model) + "~" + taskID + "~start";
+        return taskTypeCache.computeIfAbsent(key, k -> {
+            Activity task = lookupTaskElementByID(model, taskID);
+            return task != null && containsTask(new BPMNStartElementIterator<>(task.getBpmnProcess(),
+                    node -> (BPMNUtil.isImixsTaskElement(node))), task);
+        });
+    }
+
+    /**
+     * Returns true if the given task is an end task of its process. An end task is
+     * a task followed by a BPMN End Event. The definition is the same as used by
+     * {@link #findEndTasks(BPMNModel, String)}.
+     *
+     * @param model  - the BPMN model
+     * @param taskID - the task id
+     * @return true if the task is an end task
+     */
+    public boolean isEndTask(final BPMNModel model, int taskID) {
+        String key = BPMNUtil.getVersion(model) + "~" + taskID + "~end";
+        return taskTypeCache.computeIfAbsent(key, k -> {
+            Activity task = lookupTaskElementByID(model, taskID);
+            return task != null && containsTask(new BPMNEndElementIterator<>(task.getBpmnProcess(),
+                    node -> (BPMNUtil.isImixsTaskElement(node))), task);
+        });
+    }
+
+    /**
+     * Returns true if the given element iterator contains the given task.
+     */
+    private boolean containsTask(Iterator<BPMNElementNode> elements, Activity task) {
+        while (elements.hasNext()) {
+            if (elements.next().getId().equals(task.getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

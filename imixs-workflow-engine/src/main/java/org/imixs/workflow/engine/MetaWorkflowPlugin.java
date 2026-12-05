@@ -36,42 +36,44 @@ import jakarta.inject.Inject;
  * Imixs extension items are needed. The plugin is registered in the meta model
  * and in the core models.
  * <p>
+ * The relation between a meta instance and its core processes is stored in the
+ * meta instance only: the item {@code $metaprocessRef} holds the $uniqueIDs of
+ * all referenced core processes. A core process holds no meta workflow items at
+ * all.
+ * <p>
  * <strong>Meta → Core: starting a core process</strong>
  * <p>
  * An event of a meta model can refer to BPMN Messages in the form
  * {@code <workflow group>:<message>} (e.g. 'Offer:create'). If the core model
  * of the workflow group defines a Message Start Event with this message, the
- * plugin starts a new core process:
- * <ul>
- * <li>The init event following the Message Start Event and its start task are
- * resolved from the latest model version of the workflow group.
- * <li>The core process gets the item {@code $metaprocess.ref} pointing to the
- * meta instance.
- * <li>The meta instance appends the new core process to the list
- * {@code $metaprocess.subprocesses}.
- * </ul>
+ * plugin starts a new core process and appends its $uniqueID to the item
+ * {@code $metaprocessRef} of the meta instance. The init event following the
+ * Message Start Event and its start task are resolved from the latest model
+ * version of the workflow group.
+ * <p>
  * If the core model defines no matching Message Start Event, the message is a
- * message to be received from a running core process and is ignored by the
- * plugin (see {@link MetaWorkflowHandler}).
+ * message to be received from a core process and is ignored by the plugin (see
+ * {@link MetaWorkflowHandler}).
  * <p>
  * <strong>Core → Meta: sending messages</strong>
  * <p>
- * A core process sends messages to its meta instance in two cases:
+ * A process instance sends messages in two cases:
  * <ul>
  * <li>The event leads into a task followed by a BPMN Message Throw Event. The
  * name of the referred BPMN Message is sent - each time the task is reached,
  * also if the event leads back into the same task.
  * <li>The event leads into an end task (a task followed by a BPMN End Event).
- * The name of the end task is sent as a message. A completed core process is
- * marked with the items {@code $metaprocess.completed} and
- * {@code $metaprocess.result} and sends its completion message only once.
+ * The name of the end task is sent as a completion message. If the instance
+ * already is in this end task (e.g. a 'Save' event), no completion message is
+ * sent again.
  * </ul>
- * Each message is stored as an EventLog entry with the topic
- * {@code metaworkflow.message} and processed asynchronously by the
- * {@link MetaWorkflowHandler}.
+ * The sender does not know its receivers. Each message is stored as an EventLog
+ * entry with the topic {@code metaworkflow.message} and the $uniqueID of the
+ * sending process as reference. The {@link MetaWorkflowHandler} delivers the
+ * message asynchronously to all meta instances referring to the sender.
  *
  * @author rsoika
- * @version 1.0
+ * @version 2.0
  * @see MetaWorkflowHandler
  */
 public class MetaWorkflowPlugin extends AbstractPlugin {
@@ -79,16 +81,12 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
     // Separator between workflow group and message name in a meta model
     public static final String MESSAGE_SEPARATOR = ":";
 
-    // Item stored in a core process pointing to its meta instance
-    public static final String ITEM_REF = "$metaprocess.ref";
-    // Item stored in the meta instance holding all core processes created so far
-    public static final String ITEM_SUBPROCESSES = "$metaprocess.subprocesses";
-    // Items stored in a core process after its completion message was sent
-    public static final String ITEM_COMPLETED = "$metaprocess.completed";
-    public static final String ITEM_RESULT = "$metaprocess.result";
+    // Item stored in the meta instance holding the $uniqueIDs of all referenced
+    // core processes
+    public static final String ITEM_METAPROCESSREF = "$metaprocessRef";
 
     public static final String INVALID_MODEL = "INVALID_MODEL";
-    public static final String SUBPROCESS_FAILED = "SUBPROCESS_FAILED";
+    public static final String CORE_PROCESS_FAILED = "CORE_PROCESS_FAILED";
 
     private static final Logger logger = Logger.getLogger(MetaWorkflowPlugin.class.getName());
 
@@ -106,10 +104,8 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 startCoreProcess(workitem, message, modelManager);
             }
 
-            // Core → Meta
-            if (!workitem.getItemValueString(ITEM_REF).isEmpty()) {
-                sendMessages(workitem, event, model, modelManager);
-            }
+            // Core → Meta - the receivers are resolved by the MetaWorkflowHandler
+            sendMessages(workitem, event, model, modelManager);
 
         } catch (ModelException e) {
             throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), INVALID_MODEL,
@@ -146,7 +142,7 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
         }
 
         ItemCollection coreProcess = createCoreProcess(metaWorkitem, initEvent, coreModel, version, modelManager);
-        metaWorkitem.appendItemValueUnique(ITEM_SUBPROCESSES, coreProcess.getUniqueID());
+        metaWorkitem.appendItemValueUnique(ITEM_METAPROCESSREF, coreProcess.getUniqueID());
         logger.log(Level.INFO, "├── metaworkflow {0} started core process {1} ({2})",
                 new Object[] { metaWorkitem.getUniqueID(), coreProcess.getUniqueID(), message });
     }
@@ -177,7 +173,6 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 .model(version)
                 .task(startTask.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID))
                 .event(initEvent.getItemValueInteger(BPMNUtil.EVENT_ITEM_EVENTID));
-        coreProcess.replaceItemValue(ITEM_REF, metaWorkitem.getUniqueID());
 
         // hook for future data mapping between meta instance and core process
         prepareCoreProcess(metaWorkitem, coreProcess);
@@ -186,7 +181,7 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
             return getWorkflowService().processWorkItem(coreProcess);
         } catch (InvalidAccessException e) {
             // AccessDeniedException and ProcessingErrorException
-            throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), SUBPROCESS_FAILED,
+            throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), CORE_PROCESS_FAILED,
                     "Failed to create core process (" + version + "): " + e.getMessage(), e);
         }
     }
@@ -211,12 +206,12 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
      * <li>For each BPMN Message Throw Event following the target task, the name of
      * the referred BPMN Message is sent.
      * <li>If the target task is an end task, its name is sent as the completion
-     * message (only once).
+     * message - unless the process already is in this end task.
      * </ul>
      */
-    private void sendMessages(ItemCollection coreProcess, ItemCollection event, BPMNModel model,
+    private void sendMessages(ItemCollection workitem, ItemCollection event, BPMNModel model,
             ModelManager modelManager) throws ModelException {
-        ItemCollection nextElement = modelManager.nextModelElement(model, event, coreProcess);
+        ItemCollection nextElement = modelManager.nextModelElement(model, event, workitem);
         if (nextElement == null || !BPMNTypes.BPMN_TASKS.contains(nextElement.getType())) {
             // a follow-up event - the target task is verified by the next event
             return;
@@ -225,48 +220,38 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
 
         // messages thrown by the target task
         for (String message : modelManager.findMessagesByTask(model, nextTaskID)) {
-            sendMessage(coreProcess, message, modelManager);
+            sendMessage(workitem, message, modelManager);
         }
 
-        // completion message
-        if (coreProcess.getItemValueBoolean(ITEM_COMPLETED)) {
-            return;
-        }
-        String group = resolveWorkflowGroup(coreProcess, modelManager);
-        for (ItemCollection endTask : modelManager.findEndTasks(model, group)) {
-            if (endTask.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID) == nextTaskID) {
-                String result = endTask.getItemValueString(BPMNUtil.TASK_ITEM_NAME);
-                coreProcess.replaceItemValue(ITEM_COMPLETED, true);
-                coreProcess.replaceItemValue(ITEM_RESULT, result);
-                sendMessage(coreProcess, result, modelManager);
-                return;
-            }
+        // completion message - not sent again by a loop within the end task
+        if (workitem.getTaskID() != nextTaskID && modelManager.isEndTask(model, nextTaskID)) {
+            sendMessage(workitem, nextElement.getItemValueString(BPMNUtil.TASK_ITEM_NAME), modelManager);
         }
     }
 
     /**
-     * Sends a message from a core process to its meta instance by creating a new
-     * EventLog entry with the topic {@code metaworkflow.message}.
+     * Sends a message by creating a new EventLog entry with the topic
+     * {@code metaworkflow.message}. The reference of the entry is the $uniqueID of
+     * the sending process. The receivers are resolved later by the
+     * {@link MetaWorkflowHandler}, so the sender needs no access to any meta
+     * instance.
      *
-     * @param coreProcess  - the core process sending the message
+     * @param workitem     - the process instance sending the message
      * @param message      - name of the message
      * @param modelManager - model manager instance
      */
-    protected void sendMessage(ItemCollection coreProcess, String message, ModelManager modelManager)
+    protected void sendMessage(ItemCollection workitem, String message, ModelManager modelManager)
             throws ModelException {
         if (message == null || message.isBlank()) {
             return;
         }
-        String metaRef = coreProcess.getItemValueString(ITEM_REF);
         ItemCollection data = new ItemCollection();
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_SUBPROCESS_REF, coreProcess.getUniqueID());
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_SUBPROCESS_GROUP,
-                resolveWorkflowGroup(coreProcess, modelManager));
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_MESSAGE, message.trim());
-        eventLogService.createEvent(MetaWorkflowHandler.EVENTLOG_TOPIC_MESSAGE, metaRef, data);
+        data.replaceItemValue(MetaWorkflowHandler.ITEM_EVENTLOG_GROUP, resolveWorkflowGroup(workitem, modelManager));
+        data.replaceItemValue(MetaWorkflowHandler.ITEM_EVENTLOG_MESSAGE, message.trim());
+        eventLogService.createEvent(MetaWorkflowHandler.EVENTLOG_TOPIC_MESSAGE, workitem.getUniqueID(), data);
 
-        logger.log(Level.INFO, "├── core process {0} sent message ''{1}'' to metaworkflow {2}",
-                new Object[] { coreProcess.getUniqueID(), message.trim(), metaRef });
+        logger.log(Level.FINE, "├── process {0} sent message ''{1}''",
+                new Object[] { workitem.getUniqueID(), message.trim() });
     }
 
     /**
