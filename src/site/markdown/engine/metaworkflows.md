@@ -21,10 +21,10 @@ The relation between both levels is stored in the meta instance only. The item `
 
 The two levels communicate in two directions:
 
-| Direction   | Mechanism                                                              |
-| ----------- | ---------------------------------------------------------------------- |
-| Meta → Core | The meta instance **starts** core processes                            |
-| Core → Meta | A core process sends **messages** to all meta instances referencing it |
+| Direction   | Mechanism                                                                |
+| ----------- | ------------------------------------------------------------------------ |
+| Meta → Core | The meta instance **starts** core processes or **selects** existing ones |
+| Core → Meta | A core process sends **messages** to all meta instances referencing it   |
 
 A core process model publishes messages, similar to the public methods of an API. The meta model decides which messages it reacts to. If the meta model does not define a reaction, a message is ignored and the meta instance remains unchanged.
 
@@ -43,7 +43,7 @@ The messages are delivered by the `MetaWorkflowHandler` called by the `AsyncEven
 
 | Who                                 | Does                                                                          | Knows about the meta workflow            |
 | ----------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------- |
-| Process modeler (core model)        | Models end tasks and, if needed, published messages                           | nothing                                  |
+| Process modeler (core model)        | Models end tasks and, if needed, start, select and published messages         | nothing                                  |
 | User working on a core process      | Processes the core process with his own access rights                         | nothing - not even read access is needed |
 | `MetaWorkflowPlugin`                | Writes an EventLog entry with the `$uniqueID` of the sending core process     | nothing                                  |
 | Process owner (meta model)          | Starts core processes and defines message events for relevant messages        | everything                               |
@@ -110,7 +110,7 @@ When the meta instance is processed by an event with such a message, the plugin:
 
 The core process is created in the same transaction and with the access rights of the user processing the meta instance. So this user needs the right to create a process instance of the core model.
 
-If the core model defines no matching Message Start Event, the message is not a start message but a message to be received from a running core process (see [Starting and Receiving](#starting-and-receiving)). If the workflow group does not exist at all, the processing of the meta instance fails.
+If the core model defines no matching Message Start Event, the message is not a start message but a select message or a message to be received from a running core process (see [Starting, Selecting and Receiving](#starting-selecting-and-receiving)). The plugin ignores such messages. If the workflow group does not exist at all, the processing of the meta instance fails.
 
 Events without a message (e.g. a _Save_ event) do not start a core process. An event can be processed several times, so a meta instance can hold any number of core processes of the same workflow group, for example a second offer or a list of requirements collected for a project.
 
@@ -120,31 +120,33 @@ A meta instance can also reference a process it did not start - for example an e
 
 ### Declaring a Selectable Task
 
-The core model declares in which tasks an instance can be selected as a context. The process modeler connects an **Intermediate Message Catch Event** with the message `metaprocess:select` to the task:
+The core model declares in which tasks an instance can be selected as a context. The process modeler connects an **Intermediate Message Catch Event** to the task. The event refers to a BPMN **Message**, whose name is the name of the select message:
 
 ```
-(✉ "metaprocess:select") → [Active]
+(✉ "Select contract") → [Active]
 ```
 
 **BPMN 2.0 Definition - Core Model _Contract_**
 
 ```xml
-<bpmn2:message id="Message_9" name="metaprocess:select"/>
+<bpmn2:message id="Message_9" name="Select contract"/>
 ...
-<bpmn2:intermediateCatchEvent id="CatchEvent_9" name="select">
+<bpmn2:intermediateCatchEvent id="CatchEvent_9" name="Select contract">
   <bpmn2:outgoing>SequenceFlow_12</bpmn2:outgoing>
   <bpmn2:messageEventDefinition id="MessageEventDefinition_9" messageRef="Message_9"/>
 </bpmn2:intermediateCatchEvent>
 <bpmn2:sequenceFlow id="SequenceFlow_12" sourceRef="CatchEvent_9" targetRef="Task_3"/>
 ```
 
-The prefix `metaprocess:` reserves the message name. It never collides with start messages or published messages of the core model.
+A select event is recognized by its structure, not by its name: it is an Intermediate Message Catch Event **without** an `imixs:activityid`, leading to a task. So it is never processed as an Imixs event. Like any other message, the name is free and should describe the business meaning. The documentation of the BPMN Message remains free for other data.
+
+A core model can declare several select messages, for example _Select contract_ for active contracts and _Select for renewal_ for expiring ones.
 
 ### Selecting a Context
 
-In the meta model, an event refers to the message `<workflow group>:metaprocess:select`, for example `Contract:metaprocess:select`. The meta modeler offers these messages to the process owner like any other message of a core model.
+In the meta model, an event refers to the select message in the form `<workflow group>:<message>`, for example `Contract:Select contract`. The meta modeler offers these messages to the process owner like any other message of a core model.
 
-The selection itself is done by the application. For an event with a select message, the form of the meta instance offers the instances of the workflow group in one of the declared tasks. The selected `$uniqueID` is appended to `$metaprocessRef`.
+The selection itself is done by the application. For an event with a select message, the form of the meta instance offers the instances of the workflow group in the task the select event leads to. The selected `$uniqueID` is appended to `$metaprocessRef`.
 
 **Note:**
 
@@ -227,16 +229,17 @@ Message events should be modeled as non-public events (`workflow.public=false`),
 
 **Note:** A message only takes effect if the meta instance is in a task with a matching message event at the time the message is processed. If the meta instance has moved on to another task, the process owner must define the message event in that task as well. The status of a core process can still be read from the core process itself at any time.
 
-### Starting and Receiving
+### Starting, Selecting and Receiving
 
-In the meta model, both starting a core process and receiving a message use the same construct: an event with a message `<workflow group>:<message>`. The difference is defined by the core model:
+In the meta model, starting a core process, selecting a context and receiving a message use the same construct: an event with a message `<workflow group>:<message>`. The difference is defined by the core model:
 
 - If the core model defines a **Message Start Event** with this message, the event starts a new core process.
+- If the core model defines an **Intermediate Message Catch Event** (without `imixs:activityid`, leading to a task) with this message, the event selects an existing process as context.
 - Otherwise the event is a **message event** and waits for this message from a running core process.
 
-For this reason, a core model must not use the same name for a start message and a published message.
+For this reason, the names of the start messages, select messages, published messages and end tasks of a core model must be unique. For example, a start message _Accepted_ and an end task _Accepted_ would make the message `Offer:Accepted` ambiguous.
 
-An event can refer to several messages. Each message is evaluated on its own: a start message starts a new core process, a receive message makes the event a message event. This allows to receive a message and start a new core process in one step:
+An event can refer to several messages. Each message is evaluated on its own: a start message starts a new core process, a select message lets the user select a context, a receive message makes the event a message event. This allows to receive a message and start a new core process in one step:
 
 ```
 [Offer] → (Offer accepted: "Offer:Accepted", "Order:create") → [Order]
@@ -251,17 +254,20 @@ Step by step, the event _Offer accepted_ works like this:
 3. **Starting** - During this processing, the `MetaWorkflowPlugin` evaluates the second message `Order:create`. As the core model _Order_ defines a Message Start Event `create`, the plugin starts a new core process _Order_.
 4. **Moving on** - The meta instance moves on to the task _Order_.
 
-In BPMN terms, the meta instance sends the message `Order:create` to the Message Start Event of the core model, which creates a new process instance. A meta instance never sends a message to a **running** core process - the communication from the meta level down to the core level consists of starting core processes only.
+In BPMN terms, the meta instance sends the message `Order:create` to the Message Start Event of the core model, which creates a new process instance. A meta instance never changes a **running** core process - the communication from the meta level down to the core level consists of starting core processes and selecting existing ones. A select message only declares which tasks can be selected. The selected process is referenced by the meta instance, but it is not processed and remains unchanged.
 
 **Note:** The setting `workflow.public=false` hides an event in the user interface. A user with write access could still trigger the event through the API. For the regular user, however, a message event is an event that is triggered by the engine only.
 
 ### Available Messages
 
-A meta modeler can offer the process owner the list of available messages for each workflow group:
+A meta modeler can offer the process owner the list of available messages for each workflow group, in this order:
 
-- **Start messages:** the messages of all Message Start Events of the core model (`ModelManager.findStartMessagesByGroup()`),
-- **Published messages:** the messages of all Message Throw Events of the core model (`ModelManager.findAllMessagesByGroup()`),
-- **Completion messages:** the names of all end tasks of the core model (`ModelManager.findEndTasks()`).
+1. **Start messages:** the messages of all Message Start Events of the core model (`ModelManager.findStartMessagesByGroup()`),
+2. **Select messages:** the messages of all Intermediate Message Catch Events without `imixs:activityid` leading to a task,
+3. **Published messages:** the messages of all Message Throw Events of the core model (`ModelManager.findAllMessagesByGroup()`),
+4. **Completion messages:** the names of all end tasks of the core model (`ModelManager.findEndTasks()`).
+
+A workflow group without any start message or select message is not offered: no meta instance can reference such a process, so none of its messages will ever arrive.
 
 ## Example: Project Order
 
@@ -303,13 +309,13 @@ Meta workflows use BPMN elements only. No Imixs extension items are needed.
 
 **BPMN elements**
 
-| Element                                                      | Model      | Description                                                                                                             |
-| ------------------------------------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Message Start Event                                          | Core model | The core process can be started by this message                                                                         |
-| Message Throw Event (following a task)                       | Core model | The task sends the referred message each time it is reached                                                             |
-| End Event (following a task)                                 | Core model | The task sends its own name as completion message                                                                       |
-| Event with message `<group>:<message>`                       | Meta model | Starts a core process (start message) or reacts to a message of a core process - an event can refer to several messages |
-| Message Catch Event `metaprocess:select` (leading to a task) | Core model | The task allows to select the process as the context of a meta instance                                                 |
+| Element                                                            | Model      | Description                                                                                                                                                 |
+| ------------------------------------------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Message Start Event                                                | Core model | The core process can be started by this message                                                                                                             |
+| Message Catch Event without `imixs:activityid` (leading to a task) | Core model | The task allows to select the process as the context of a meta instance by this message                                                                     |
+| Message Throw Event (following a task)                             | Core model | The task sends the referred message each time it is reached                                                                                                 |
+| End Event (following a task)                                       | Core model | The task sends its own name as completion message                                                                                                           |
+| Event with message `<group>:<message>`                             | Meta model | Starts a core process (start message), selects a context (select message) or reacts to a message of a core process - an event can refer to several messages |
 
 **Workitem items**
 
