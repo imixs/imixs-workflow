@@ -24,6 +24,7 @@ import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.ModelManager;
 import org.imixs.workflow.bpmn.BPMNUtil;
 import org.imixs.workflow.engine.jpa.EventLog;
+import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
 import org.imixs.workflow.exceptions.QueryException;

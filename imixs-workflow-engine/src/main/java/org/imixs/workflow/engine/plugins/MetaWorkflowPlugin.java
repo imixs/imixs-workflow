@@ -13,7 +13,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
  ****************************************************************************/
 
-package org.imixs.workflow.engine;
+package org.imixs.workflow.engine.plugins;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -21,7 +21,8 @@ import java.util.logging.Logger;
 import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.ModelManager;
 import org.imixs.workflow.bpmn.BPMNUtil;
-import org.imixs.workflow.engine.plugins.AbstractPlugin;
+import org.imixs.workflow.engine.EventLogService;
+import org.imixs.workflow.engine.MetaWorkflowHandler;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
 import org.imixs.workflow.exceptions.PluginException;
