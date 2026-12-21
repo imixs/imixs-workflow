@@ -16,9 +16,13 @@
 package org.imixs.workflow.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+
+import java.util.List;
 
 import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.WorkflowKernel;
@@ -156,6 +160,30 @@ public class TestModelService {
 			// expected
 		}
 		assertNull(amodel);
+	}
+
+	/**
+	 * Tests the distinction between core and meta models based on the item
+	 * 'workflow.type' of the model definitions.
+	 */
+	@Test
+	public void testMetaAndCoreModels() {
+		workflowEnvironment.loadBPMNModelFromFile("/bpmn/metaworkflow_core.bpmn");
+		workflowEnvironment.loadBPMNModelFromFile("/bpmn/metaworkflow_meta.bpmn");
+		ModelService modelService = workflowEnvironment.getModelService();
+
+		assertTrue(modelService.isMetaModel("project-1.0.0"));
+		assertFalse(modelService.isMetaModel("offer-1.0.0"));
+		assertFalse(modelService.isMetaModel("1.0.0"));
+		assertFalse(modelService.isMetaModel("unknown"));
+		assertFalse(modelService.isMetaModel(null));
+
+		assertEquals(List.of("project-1.0.0"), modelService.getMetaModelVersions());
+		assertEquals(List.of("Project Order"), modelService.findAllMetaWorkflowGroups());
+
+		List<String> coreGroups = modelService.findAllCoreWorkflowGroups();
+		assertTrue(coreGroups.contains("Offer"));
+		assertFalse(coreGroups.contains("Project Order"));
 	}
 
 }

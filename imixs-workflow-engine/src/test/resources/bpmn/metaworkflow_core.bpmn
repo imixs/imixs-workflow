@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:imixs="http://www.imixs.org/bpmn2" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" exporter="org.eclipse.bpmn2.modeler.core" id="Definitions_1" targetNamespace="http://www.imixs.org/bpmn2">
+  <bpmn2:extensionElements>
+    <imixs:item name="txtworkflowmodelversion" type="xs:string">
+      <imixs:value><![CDATA[offer-1.0.0]]></imixs:value>
+    </imixs:item>
+  </bpmn2:extensionElements>
+  <bpmn2:message id="Message_1" name="create"/>
+  <bpmn2:message id="Message_2" name="Select offer"/>
+  <bpmn2:message id="Message_3" name="Offer released"/>
+  <bpmn2:message id="Message_4" name="Not used"/>
+  <bpmn2:process id="offer" isExecutable="false" name="Offer" processType="Public">
+    <!-- start message -->
+    <bpmn2:startEvent id="StartEvent_1" name="create">
+      <bpmn2:documentation id="documentation_1"><![CDATA[Creates a new offer]]></bpmn2:documentation>
+      <bpmn2:outgoing>SequenceFlow_1</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_1" messageRef="Message_1"/>
+    </bpmn2:startEvent>
+    <bpmn2:intermediateCatchEvent id="CatchEvent_1" imixs:activityid="10" name="Create">
+      <bpmn2:incoming>SequenceFlow_1</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_2</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:task id="Task_1" imixs:processid="1000" name="Open">
+      <bpmn2:incoming>SequenceFlow_2</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_3</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:intermediateCatchEvent id="CatchEvent_2" imixs:activityid="20" name="release">
+      <bpmn2:incoming>SequenceFlow_3</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_4</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <!-- published message -->
+    <bpmn2:task id="Task_2" imixs:processid="1100" name="Released">
+      <bpmn2:incoming>SequenceFlow_4</bpmn2:incoming>
+      <bpmn2:incoming>SequenceFlow_6</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_5</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_7</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:intermediateThrowEvent id="ThrowEvent_1" name="Offer released">
+      <bpmn2:documentation id="documentation_2"><![CDATA[The offer was sent to the customer]]></bpmn2:documentation>
+      <bpmn2:incoming>SequenceFlow_5</bpmn2:incoming>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_3" messageRef="Message_3"/>
+    </bpmn2:intermediateThrowEvent>
+    <!-- select message -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_3" name="Select offer">
+      <bpmn2:outgoing>SequenceFlow_6</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_2" messageRef="Message_2"/>
+    </bpmn2:intermediateCatchEvent>
+    <!-- an Imixs event with a message is no select event -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_5" imixs:activityid="40" name="not a select event">
+      <bpmn2:outgoing>SequenceFlow_10</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_4" messageRef="Message_4"/>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:intermediateCatchEvent id="CatchEvent_4" imixs:activityid="30" name="accept">
+      <bpmn2:incoming>SequenceFlow_7</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_8</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <!-- completion message -->
+    <bpmn2:task id="Task_3" imixs:processid="1200" name="Accepted">
+      <bpmn2:documentation id="documentation_3"><![CDATA[The customer accepted the offer]]></bpmn2:documentation>
+      <bpmn2:incoming>SequenceFlow_8</bpmn2:incoming>
+      <bpmn2:incoming>SequenceFlow_10</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_9</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:endEvent id="EndEvent_1" name="End">
+      <bpmn2:incoming>SequenceFlow_9</bpmn2:incoming>
+    </bpmn2:endEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_1" sourceRef="StartEvent_1" targetRef="CatchEvent_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_2" sourceRef="CatchEvent_1" targetRef="Task_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_3" sourceRef="Task_1" targetRef="CatchEvent_2"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_4" sourceRef="CatchEvent_2" targetRef="Task_2"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_5" sourceRef="Task_2" targetRef="ThrowEvent_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_6" sourceRef="CatchEvent_3" targetRef="Task_2"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_7" sourceRef="Task_2" targetRef="CatchEvent_4"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_8" sourceRef="CatchEvent_4" targetRef="Task_3"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_9" sourceRef="Task_3" targetRef="EndEvent_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_10" sourceRef="CatchEvent_5" targetRef="Task_3"/>
+  </bpmn2:process>
+</bpmn2:definitions>

@@ -317,6 +317,77 @@ public class ModelService {
     }
 
     /**
+     * Returns true if the model with the given version is a meta model. A meta
+     * model declares the item {@code workflow.type=meta} in its definitions (see
+     * {@link BPMNUtil#isMetaModel(BPMNModel)}).
+     *
+     * @param version - model version
+     * @return true if the model exists and is a meta model
+     */
+    public boolean isMetaModel(String version) {
+        BPMNModelData modelData = version == null ? null : modelDataStore.get(version);
+        return modelData != null && modelData.metaModel;
+    }
+
+    /**
+     * Returns a sorted list of all meta model versions.
+     *
+     * @return list of meta model versions - can be empty
+     */
+    public List<String> getMetaModelVersions() {
+        List<String> result = new ArrayList<>();
+        for (String version : getVersions()) {
+            if (isMetaModel(version)) {
+                result.add(version);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Returns a sorted list of all workflow groups of core models. A group belongs
+     * to a core model if its latest model version is not a meta model. Only these
+     * groups can be started or selected by a meta model.
+     *
+     * @return sorted list of core workflow groups - can be empty
+     */
+    public List<String> findAllCoreWorkflowGroups() {
+        return findAllWorkflowGroupsByType(false);
+    }
+
+    /**
+     * Returns a sorted list of all workflow groups of meta models. A group belongs
+     * to a meta model if its latest model version is a meta model.
+     *
+     * @return sorted list of meta workflow groups - can be empty
+     */
+    public List<String> findAllMetaWorkflowGroups() {
+        return findAllWorkflowGroupsByType(true);
+    }
+
+    /**
+     * Returns all workflow groups whose latest model version is (or is not) a meta
+     * model.
+     */
+    private List<String> findAllWorkflowGroupsByType(boolean meta) {
+        List<String> result = new ArrayList<>();
+        for (String group : findAllWorkflowGroups()) {
+            if (group == null || group.isBlank()) {
+                continue;
+            }
+            try {
+                if (isMetaModel(findVersionByGroup(group)) == meta) {
+                    result.add(group);
+                }
+            } catch (ModelException e) {
+                // can not happen - the group was resolved from the model store
+                logger.warning("Failed to resolve version of workflow group '" + group + "': " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    /**
      * Returns a version by Group. The method computes a sorted list of all model
      * versions containing the requested workflow group. The result is sorted in
      * reverse order, so the highest version number is the first in the result list.
@@ -494,11 +565,14 @@ public class ModelService {
         ItemCollection metadata;
         BPMNModel bpmnModel;
         String version;
+        // resolved once - see BPMNUtil.isMetaModel
+        boolean metaModel;
 
         public BPMNModelData(String version, BPMNModel model, ItemCollection metadata) {
             this.metadata = metadata;
             this.bpmnModel = model;
             this.version = version;
+            this.metaModel = BPMNUtil.isMetaModel(model);
         }
 
     }

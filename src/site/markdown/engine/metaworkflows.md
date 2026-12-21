@@ -28,6 +28,25 @@ The two levels communicate in two directions:
 
 A core process model publishes messages, similar to the public methods of an API. The meta model decides which messages it reacts to. If the meta model does not define a reaction, a message is ignored and the meta instance remains unchanged.
 
+### Meta Models and Core Models
+
+A meta model is marked by the Imixs item `workflow.type` with the value `meta` in the definitions of the BPMN model:
+
+```xml
+<bpmn2:definitions ...>
+  <bpmn2:extensionElements>
+    <imixs:item name="workflow.type" type="xs:string">
+      <imixs:value><![CDATA[meta]]></imixs:value>
+    </imixs:item>
+  </bpmn2:extensionElements>
+```
+
+All models without this item are core models. The modeler a model was created with (the attribute `exporter`) is not relevant - a meta model can be created with any BPMN modeler. The Imixs-Diagram meta modeler sets the item automatically.
+
+Meta models are exclusive: a meta model is not used as a core process of another meta model. So the workflow groups of meta models are never offered as core processes.
+
+The type of a model can be verified by `BPMNUtil.isMetaModel(model)`. The `ModelService` provides the methods `isMetaModel(version)`, `getMetaModelVersions()`, `findAllCoreWorkflowGroups()` and `findAllMetaWorkflowGroups()`. The type of a workflow group is defined by its latest model version.
+
 ### The `MetaWorkflowPlugin`
 
 On the model level, the connector component between these two model types is the `MetaWorkflowPlugin`. It must be registered in both workflow models - the meta model and the core models:
@@ -260,14 +279,16 @@ In BPMN terms, the meta instance sends the message `Order:create` to the Message
 
 ### Available Messages
 
-A meta modeler can offer the process owner the list of available messages for each workflow group, in this order:
+A meta modeler can offer the process owner the list of available messages for each core workflow group (`ModelService.findAllCoreWorkflowGroups()`). The method `ModelManager.findMessageInterfaceByGroup(model, group)` returns this message interface of a core process, in this order:
 
-1. **Start messages:** the messages of all Message Start Events of the core model (`ModelManager.findStartMessagesByGroup()`),
+1. **Start messages:** the messages of all Message Start Events of the core model,
 2. **Select messages:** the messages of all Intermediate Message Catch Events without `imixs:activityid` leading to a task,
-3. **Published messages:** the messages of all Message Throw Events of the core model (`ModelManager.findAllMessagesByGroup()`),
-4. **Completion messages:** the names of all end tasks of the core model (`ModelManager.findEndTasks()`).
+3. **Published messages:** the messages of all Message Throw Events following a task,
+4. **Completion messages:** the names of all end tasks of the core model.
 
-A workflow group without any start message or select message is not offered: no meta instance can reference such a process, so none of its messages will ever arrive.
+Each message is returned as an `ItemCollection` with the items `name`, `type` (`start`, `select`, `published` or `completion`) and `documentation` (the documentation of the event or end task defining the message). Each part is sorted by name.
+
+A workflow group without any start message or select message has an empty message interface: no meta instance can reference such a process, so none of its messages will ever arrive.
 
 ## Example: Project Order
 
@@ -305,7 +326,7 @@ The receivers of a message are resolved by a search query. The item `$metaproces
 
 ## Reference
 
-Meta workflows use BPMN elements only. No Imixs extension items are needed.
+Meta workflows use BPMN elements only. The only Imixs extension item is the model type `workflow.type=meta` of a meta model.
 
 **BPMN elements**
 
@@ -316,6 +337,12 @@ Meta workflows use BPMN elements only. No Imixs extension items are needed.
 | Message Throw Event (following a task)                             | Core model | The task sends the referred message each time it is reached                                                                                                 |
 | End Event (following a task)                                       | Core model | The task sends its own name as completion message                                                                                                           |
 | Event with message `<group>:<message>`                             | Meta model | Starts a core process (start message), selects a context (select message) or reacts to a message of a core process - an event can refer to several messages |
+
+**Model items**
+
+| Item            | Stored in                        | Description                                  |
+| --------------- | -------------------------------- | -------------------------------------------- |
+| `workflow.type` | Definitions of a meta model      | `meta` - marks the model as a meta model     |
 
 **Workitem items**
 
