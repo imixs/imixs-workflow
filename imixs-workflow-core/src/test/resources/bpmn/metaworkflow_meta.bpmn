@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:imixs="http://www.imixs.org/bpmn2" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" exporter="any.modeler" id="Definitions_1" targetNamespace="http://www.imixs.org/bpmn2">
+  <bpmn2:extensionElements>
+    <imixs:item name="txtworkflowmodelversion" type="xs:string">
+      <imixs:value><![CDATA[project-1.0.0]]></imixs:value>
+    </imixs:item>
+    <imixs:item name="workflow.type" type="xs:string">
+      <imixs:value><![CDATA[meta]]></imixs:value>
+    </imixs:item>
+  </bpmn2:extensionElements>
+  <bpmn2:message id="Message_1" name="Offer:create"/>
+  <bpmn2:process id="project" isExecutable="false" name="Project Order" processType="Public">
+    <bpmn2:startEvent id="StartEvent_1" name="Start">
+      <bpmn2:outgoing>SequenceFlow_1</bpmn2:outgoing>
+    </bpmn2:startEvent>
+    <bpmn2:intermediateCatchEvent id="CatchEvent_1" imixs:activityid="10" name="Create Offer">
+      <bpmn2:incoming>SequenceFlow_1</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_2</bpmn2:outgoing>
+      <bpmn2:messageEventDefinition id="MessageEventDefinition_1" messageRef="Message_1"/>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:task id="Task_1" imixs:processid="1000" name="Offer">
+      <bpmn2:incoming>SequenceFlow_2</bpmn2:incoming>
+    </bpmn2:task>
+    <bpmn2:sequenceFlow id="SequenceFlow_1" sourceRef="StartEvent_1" targetRef="CatchEvent_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_2" sourceRef="CatchEvent_1" targetRef="Task_1"/>
+  </bpmn2:process>
+</bpmn2:definitions>

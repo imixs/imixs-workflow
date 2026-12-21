@@ -110,6 +110,14 @@ public class BPMNUtil {
     public final static String EVENT_ITEM_TIMER_DELAY_BASE = "timer.delay_base";
     public final static String EVENT_ITEM_TIMER_DELAY_BASE_PROPERTY = "timer.delay_base_property";
 
+    /**
+     * Imixs item of the definitions element declaring the type of a model. A model
+     * with the value {@link #MODEL_TYPE_META} is a meta model. A model without this
+     * item is a core model.
+     */
+    public final static String MODEL_ITEM_WORKFLOW_TYPE = "workflow.type";
+    public final static String MODEL_TYPE_META = "meta";
+
     public static String getNamespace() {
         return "imixs";
     }
@@ -144,6 +152,28 @@ public class BPMNUtil {
             }
         }
         return null;
+    }
+
+    /**
+     * Returns true if the given model is a meta model. A meta model declares the
+     * Imixs item {@code workflow.type=meta} in its definitions element. All other
+     * models are core models. The modeler that created the model (the attribute
+     * 'exporter') is not relevant.
+     * <p>
+     * Note: meta models are exclusive - a meta model is not used as a core model of
+     * another meta model.
+     *
+     * @param model - the BPMN model
+     * @return true if the model is a meta model
+     */
+    public static boolean isMetaModel(BPMNModel model) {
+        if (model != null) {
+            List<String> valueList = getItemValueList(model, model.getDefinitions(), MODEL_ITEM_WORKFLOW_TYPE,
+                    null);
+            return valueList != null && !valueList.isEmpty()
+                    && MODEL_TYPE_META.equalsIgnoreCase(valueList.get(0).trim());
+        }
+        return false;
     }
 
     /**

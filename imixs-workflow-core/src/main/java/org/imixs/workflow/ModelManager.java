@@ -20,6 +20,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -68,6 +69,15 @@ import org.w3c.dom.Element;
 public class ModelManager {
 
     private Logger logger = Logger.getLogger(ModelManager.class.getName());
+
+    // message interface of a core process - see findMessageInterfaceByGroup
+    public static final String MESSAGE_ITEM_NAME = "name";
+    public static final String MESSAGE_ITEM_TYPE = "type";
+    public static final String MESSAGE_ITEM_DOCUMENTATION = "documentation";
+    public static final String MESSAGE_TYPE_START = "start";
+    public static final String MESSAGE_TYPE_SELECT = "select";
+    public static final String MESSAGE_TYPE_PUBLISHED = "published";
+    public static final String MESSAGE_TYPE_COMPLETION = "completion";
 
     // cache
     private final Map<String, ItemCollection> bpmnEntityCache = new ConcurrentHashMap<>();
@@ -682,23 +692,127 @@ public class ModelManager {
     }
 
     /**
-     * Returns the names of all BPMN Messages of the Message Start Events of a given
-     * Process Group. A Message Start Event is a BPMN Start Event with a
-     * messageEventDefinition. The result is sorted by name.
-     * 
-     * @param model        - the BPMN model
-     * @param processGroup - the name of the process group to match
-     * @return sorted set of message names - can be empty
+     * Returns the message interface of a core process: all messages a meta model
+     * can refer to in the form {@code <workflow group>:<message>}. Each message is
+     * returned as an ItemCollection with the items:
+     * <ul>
+     * <li>{@code name} - the name of the message (without the group prefix)
+     * <li>{@code type} - one of {@link #MESSAGE_TYPE_START},
+     * {@link #MESSAGE_TYPE_SELECT}, {@link #MESSAGE_TYPE_PUBLISHED},
+     * {@link #MESSAGE_TYPE_COMPLETION}
+     * <li>{@code documentation} - the documentation of the BPMN element defining
+     * the message (the event, or the end task for a completion message)
+     * </ul>
+     * The messages are returned in this order: start messages (Message Start
+     * Events), select messages (Message Catch Events without an Imixs activityid
+     * leading to a task), published messages (Message Throw Events following a
+     * task) and completion messages (names of the end tasks). Each part is sorted
+     * by name. A name is returned only once per type.
+     * <p>
+     * A meta instance only receives messages from core processes it started or
+     * selected. So if the group defines neither a start message nor a select
+     * message, the method returns an empty list.
+     *
+     * @param model        - the BPMN model of the core process
+     * @param processGroup - the name of the process group
+     * @return list of message entities - can be empty
      * @throws ModelException if model is undefined
      */
-    public Set<String> findStartMessagesByGroup(final BPMNModel model, String processGroup) throws ModelException {
-        Set<String> result = new TreeSet<>();
+    public List<ItemCollection> findMessageInterfaceByGroup(final BPMNModel model, String processGroup)
+            throws ModelException {
+        List<ItemCollection> result = new ArrayList<>();
         BPMNProcess process = lookupProcessByGroup(model, processGroup);
-        if (process != null) {
-            for (Event event : process.getEvents()) {
-                if (BPMNTypes.START_EVENT.equals(event.getType())) {
-                    result.addAll(lookupMessageNames(model, event));
-                }
+        if (process == null) {
+            return result;
+        }
+        Map<String, ItemCollection> startMessages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, ItemCollection> selectMessages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, ItemCollection> publishedMessages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, ItemCollection> completionMessages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (Event event : process.getEvents()) {
+            if (BPMNTypes.START_EVENT.equals(event.getType())) {
+                addMessageEntities(startMessages, MESSAGE_TYPE_START, lookupMessageNames(model, event),
+                        event.getDocumentation());
+            } else if (isSelectEvent(event)) {
+                addMessageEntities(selectMessages, MESSAGE_TYPE_SELECT, lookupMessageNames(model, event),
+                        event.getDocumentation());
+            }
+        }
+        if (startMessages.isEmpty() && selectMessages.isEmpty()) {
+            // no meta instance can reference this process
+            return result;
+        }
+
+        for (Activity task : process.getActivities()) {
+            if (!BPMNUtil.isImixsTaskElement(task)) {
+                continue;
+            }
+            for (Event throwEvent : lookupThrowEvents(task)) {
+                addMessageEntities(publishedMessages, MESSAGE_TYPE_PUBLISHED, lookupMessageNames(model, throwEvent),
+                        throwEvent.getDocumentation());
+            }
+        }
+        BPMNEndElementIterator<Activity> endTasks = new BPMNEndElementIterator<>(process,
+                node -> (BPMNUtil.isImixsTaskElement(node)));
+        while (endTasks.hasNext()) {
+            BPMNElementNode task = endTasks.next();
+            addMessageEntities(completionMessages, MESSAGE_TYPE_COMPLETION, List.of(task.getName()),
+                    task.getDocumentation());
+        }
+
+        result.addAll(startMessages.values());
+        result.addAll(selectMessages.values());
+        result.addAll(publishedMessages.values());
+        result.addAll(completionMessages.values());
+        return result;
+    }
+
+    /**
+     * Adds a message entity for each given name, unless the name is empty or
+     * already contained.
+     */
+    private void addMessageEntities(Map<String, ItemCollection> target, String type, List<String> names,
+            String documentation) {
+        for (String name : names) {
+            if (name == null || name.isBlank() || target.containsKey(name.trim())) {
+                continue;
+            }
+            ItemCollection message = new ItemCollection();
+            message.setItemValue(MESSAGE_ITEM_NAME, name.trim());
+            message.setItemValue(MESSAGE_ITEM_TYPE, type);
+            message.setItemValue(MESSAGE_ITEM_DOCUMENTATION, documentation == null ? "" : documentation);
+            target.put(name.trim(), message);
+        }
+    }
+
+    /**
+     * Returns true if the given event is a select event: a BPMN Message Catch Event
+     * without an Imixs activityid, leading to an Imixs task. A select event is never
+     * processed as an Imixs event. It declares that a process in this task can be
+     * selected as the context of a meta instance.
+     */
+    private boolean isSelectEvent(Event event) {
+        if (!BPMNTypes.CATCH_EVENT.equals(event.getType()) || BPMNUtil.isImixsEventElement(event)) {
+            return false;
+        }
+        for (SequenceFlow flow : event.getOutgoingSequenceFlows()) {
+            if (BPMNUtil.isImixsTaskElement(flow.getTargetElement())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns all BPMN Message Throw Events directly following the given task.
+     */
+    private List<Event> lookupThrowEvents(Activity task) {
+        List<Event> result = new ArrayList<>();
+        for (SequenceFlow flow : task.getOutgoingSequenceFlows()) {
+            BPMNElementNode target = flow.getTargetElement();
+            if (target instanceof Event && BPMNTypes.THROW_EVENT.equals(target.getType())) {
+                result.add((Event) target);
             }
         }
         return result;
@@ -763,11 +877,8 @@ public class ModelManager {
         if (task == null) {
             return result;
         }
-        for (SequenceFlow flow : task.getOutgoingSequenceFlows()) {
-            BPMNElementNode target = flow.getTargetElement();
-            if (target != null && BPMNTypes.THROW_EVENT.equals(target.getType())) {
-                result.addAll(lookupMessageNames(model, target));
-            }
+        for (Event throwEvent : lookupThrowEvents(task)) {
+            result.addAll(lookupMessageNames(model, throwEvent));
         }
         return result;
     }
@@ -784,23 +895,6 @@ public class ModelManager {
     public List<String> findMessagesByEvent(final BPMNModel model, ItemCollection event) {
         BPMNElementNode eventNode = model.findElementNodeById(event.getItemValueString("id"));
         return lookupMessageNames(model, eventNode);
-    }
-
-    /**
-     * Returns the names of all BPMN Messages thrown by the Tasks of a given Process
-     * Group. The result is sorted by name.
-     * 
-     * @param model        - the BPMN model
-     * @param processGroup - the name of the process group to match
-     * @return sorted set of message names - can be empty
-     * @throws ModelException if model is undefined
-     */
-    public Set<String> findAllMessagesByGroup(final BPMNModel model, String processGroup) throws ModelException {
-        Set<String> result = new TreeSet<>();
-        for (ItemCollection task : findTasks(model, processGroup)) {
-            result.addAll(findMessagesByTask(model, task.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID)));
-        }
-        return result;
     }
 
     /**
