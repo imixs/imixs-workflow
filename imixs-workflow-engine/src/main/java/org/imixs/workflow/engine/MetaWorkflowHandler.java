@@ -50,8 +50,8 @@ import jakarta.persistence.OptimisticLockException;
  * <li>{@code $metaprocess.message} - name of the message
  * </ul>
  * <p>
- * The receivers are all meta instances holding the $uniqueID of the sender in
- * the item {@code $metaprocessRef}. A message without receivers is discarded.
+ * The receivers are all meta instances reffered by teh the item
+ * {@code $metaprocessRef}. A message without receivers is discarded.
  * <p>
  * The method {@link #processEventLog()} is called by the
  * {@link AsyncEventScheduler} running as a system user, because the user who
@@ -64,8 +64,6 @@ import jakarta.persistence.OptimisticLockException;
  * Message events should be modeled with {@code workflow.public=false}, so they
  * are not shown to the user.
  * <p>
- * Note: the item {@code $metaprocessRef} must be part of the search index as a
- * non-analyzed field.
  *
  * @author rsoika
  * @version 2.0

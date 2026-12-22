@@ -38,9 +38,8 @@ import jakarta.inject.Inject;
  * and in the core models.
  * <p>
  * The relation between a meta instance and its core processes is stored in the
- * meta instance only: the item {@code $metaprocessRef} holds the $uniqueIDs of
- * all referenced core processes. A core process holds no meta workflow items at
- * all.
+ * core instance by the item {@code $metaprocessRef} holding the $uniqueID of
+ * the meta worklfow instance.
  * <p>
  * <strong>Meta → Core: starting a core process</strong>
  * <p>
@@ -48,13 +47,15 @@ import jakarta.inject.Inject;
  * {@code <workflow group>:<message>} (e.g. 'Offer:create'). If the core model
  * of the workflow group defines a Message Start Event with this message, the
  * plugin starts a new core process and appends its $uniqueID to the item
- * {@code $metaprocessRef} of the meta instance. The init event following the
- * Message Start Event and its start task are resolved from the latest model
- * version of the workflow group.
+ * {@code $metaprocessRef}. The init event following the Message Start Event and
+ * its start task are resolved from the latest model version of the workflow
+ * group.
  * <p>
  * If the core model defines no matching Message Start Event, the message is a
- * message to be received from a core process and is ignored by the plugin (see
- * {@link MetaWorkflowHandler}).
+ * message to be received from a core process (select, published or completion
+ * message) and is ignored by the plugin (see {@link MetaWorkflowHandler}). A
+ * message not defined by the message interface of the core model is an error of
+ * the meta model and causes a PluginException.
  * <p>
  * <strong>Core → Meta: sending messages</strong>
  * <p>
@@ -100,9 +101,39 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
         try {
             BPMNModel model = modelManager.getModelByWorkitem(workitem);
 
-            // Meta → Core
+            // Meta → Core: start a core process for each start message
             for (String message : modelManager.findMessagesByEvent(model, event)) {
-                startCoreProcess(workitem, message, modelManager);
+                int pos = message.indexOf(MESSAGE_SEPARATOR);
+                if (pos <= 0 || pos == message.length() - 1) {
+                    continue; // not a meta workflow message
+                }
+                String workflowGroup = message.substring(0, pos).trim();
+                String messageName = message.substring(pos + 1).trim();
+                String version = getWorkflowService().findModelVersionByGroup(workflowGroup);
+                BPMNModel coreModel = modelManager.getModel(version);
+
+                String type = findMessageType(coreModel, workflowGroup, messageName, modelManager);
+                if (type == null) {
+                    throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), INVALID_MODEL,
+                            "Meta Workflow Message '" + message + "' is not defined by the core model '"
+                                    + version + "' - verify the meta model");
+                }
+                // Start a new core process?
+                if (ModelManager.MESSAGE_TYPE_START.equals(type)) {
+                    ItemCollection initEvent = modelManager.findInitEventByStartMessage(coreModel, workflowGroup,
+                            messageName);
+                    if (initEvent != null) {
+                        startCoreProcess(workitem, initEvent, coreModel, version, modelManager);
+                    } else {
+                        // a Message Start Event without init event is an error of the core model
+                        throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), INVALID_MODEL,
+                                workflowGroup + " in model '" + version
+                                        + "' does not define an init event for Meta Workflow Start Message '"
+                                        + messageName
+                                        + "' - verify the core model");
+                    }
+                }
+                // select / published / completion: received from a core process - nothing to do
             }
 
             // Core → Meta - the receivers are resolved by the MetaWorkflowHandler
@@ -116,40 +147,26 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
     }
 
     /**
-     * Starts a new core process if the given message refers to a Message Start
-     * Event of a core model. Messages not matching a Message Start Event are
-     * messages to be received from a core process and are ignored here.
-     *
-     * @param metaWorkitem - the meta instance
-     * @param message      - message in the form {@code <workflow group>:<message>}
-     * @param modelManager - model manager instance
+     * Returns the type of a message in the message interface of a core process
+     * (start, select, published or completion), or null if the core process does
+     * not define the message. A start message wins if a name is defined twice.
      */
-    private void startCoreProcess(ItemCollection metaWorkitem, String message, ModelManager modelManager)
-            throws PluginException, ModelException {
-        int pos = message.indexOf(MESSAGE_SEPARATOR);
-        if (pos <= 0 || pos == message.length() - 1) {
-            // not a meta workflow message
-            return;
+    private String findMessageType(BPMNModel coreModel, String workflowGroup, String messageName,
+            ModelManager modelManager) throws ModelException {
+        String type = null;
+        for (ItemCollection m : modelManager.findMessageInterfaceByGroup(coreModel, workflowGroup)) {
+            if (m.getItemValueString(ModelManager.MESSAGE_ITEM_NAME).equals(messageName)) {
+                type = m.getItemValueString(ModelManager.MESSAGE_ITEM_TYPE);
+                if (ModelManager.MESSAGE_TYPE_START.equals(type)) {
+                    break;
+                }
+            }
         }
-        String workflowGroup = message.substring(0, pos).trim();
-        String startMessage = message.substring(pos + 1).trim();
-
-        String version = getWorkflowService().findModelVersionByGroup(workflowGroup);
-        BPMNModel coreModel = modelManager.getModel(version);
-        ItemCollection initEvent = modelManager.findInitEventByStartMessage(coreModel, workflowGroup, startMessage);
-        if (initEvent == null) {
-            // no Message Start Event - the message is received from a core process
-            return;
-        }
-
-        ItemCollection coreProcess = createCoreProcess(metaWorkitem, initEvent, coreModel, version, modelManager);
-        metaWorkitem.appendItemValueUnique(ITEM_METAPROCESSREF, coreProcess.getUniqueID());
-        logger.log(Level.INFO, "├── metaworkflow {0} started core process {1} ({2})",
-                new Object[] { metaWorkitem.getUniqueID(), coreProcess.getUniqueID(), message });
+        return type;
     }
 
     /**
-     * Creates and processes a new core process starting with the given init event.
+     * Starts and processes a new core workflow by processing the given init event.
      *
      * @param metaWorkitem - the meta instance
      * @param initEvent    - the init event following the Message Start Event
@@ -158,7 +175,7 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
      * @param modelManager - model manager instance
      * @return the processed core process
      */
-    protected ItemCollection createCoreProcess(ItemCollection metaWorkitem, ItemCollection initEvent,
+    protected ItemCollection startCoreProcess(ItemCollection metaWorkitem, ItemCollection initEvent,
             BPMNModel coreModel, String version, ModelManager modelManager)
             throws PluginException, ModelException {
 
@@ -174,12 +191,15 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 .model(version)
                 .task(startTask.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID))
                 .event(initEvent.getItemValueInteger(BPMNUtil.EVENT_ITEM_EVENTID));
+        coreProcess.appendItemValueUnique(ITEM_METAPROCESSREF, metaWorkitem.getUniqueID());
 
         // hook for future data mapping between meta instance and core process
         prepareCoreProcess(metaWorkitem, coreProcess);
-
         try {
-            return getWorkflowService().processWorkItem(coreProcess);
+            coreProcess = getWorkflowService().processWorkItem(coreProcess);
+            logger.log(Level.INFO, "├── metaworkflow {0} started core process {1}",
+                    new Object[] { metaWorkitem.getUniqueID(), coreProcess.getUniqueID() });
+            return coreProcess;
         } catch (InvalidAccessException e) {
             // AccessDeniedException and ProcessingErrorException
             throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), CORE_PROCESS_FAILED,

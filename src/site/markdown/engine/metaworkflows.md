@@ -14,10 +14,10 @@ The two levels remain decoupled: core processes do not need to know which Meta W
 
 A meta workflow consists of two levels:
 
-- **The meta workflow instance** is a high-level business process instance based on a meta model. It holds the business-level status, project-wide data, its own ACL and the references to all its core processes.
+- **The meta workflow instance** is a high-level business process instance based on a meta model. It holds the business-level status, project-wide data and its own ACL.
 - **The core workflow instances** are independent technical process instances. They run independently in the system with their own forms, events, ACLs and plugins.
 
-The relation between both levels is stored in the meta instance only. The item `$metaprocessRef` holds the `$uniqueID`s of all core processes referenced by the meta instance. A core process holds no meta workflow items at all.
+The relation between both levels is stored in the core instance by the item `$metaprocessRef` holding the `$uniqueID`s of the meta instance.
 
 The two levels communicate in two directions:
 
@@ -125,7 +125,7 @@ When the meta instance is processed by an event with such a message, the plugin:
 2. resolves the latest model version of the workflow group,
 3. resolves the Message Start Event with the matching message, and the init event and start task following it,
 4. creates and processes the new core process,
-5. appends the `$uniqueID` of the core process to the item `$metaprocessRef` of the meta instance.
+5. appends the `$uniqueID` of the meta process to the item `$metaprocessRef`.
 
 The core process is created in the same transaction and with the access rights of the user processing the meta instance. So this user needs the right to create a process instance of the core model.
 
@@ -169,7 +169,7 @@ The selection itself is done by the application. For an event with a select mess
 
 **Note:**
 
-- An application must always append to `$metaprocessRef` and never replace it. Otherwise the references to the started core processes are lost.
+- An application must always append to `$metaprocessRef` and never replace it. Otherwise the references to existing core processes are lost.
 - The task of the context is verified only at the time of selection. If the context moves on later, it remains referenced. The meta instance reacts to such changes by message events, for example `Contract:Cancelled`.
 - A context sends messages only if the `MetaWorkflowPlugin` is registered in its model.
 
@@ -177,7 +177,7 @@ The selection itself is done by the application. For an event with a select mess
 
 Also a core process communicates with its meta instance by messages. A message has a name and is sent in two cases: when the core process reaches a task publishing a message, and when it reaches an end task.
 
-A core process does not know its receivers. A message is delivered to all meta instances referencing the core process in their item `$metaprocessRef`. Typically this is exactly one meta instance - the one that started the core process. If no meta instance references the core process, the message is discarded.
+A message is delivered to all meta instances refered by the item `$metaprocessRef`. Typically this is exactly one meta instance - the one that started the core process. If no meta instance references the core process, the message is discarded.
 
 ### Published Messages
 
@@ -340,9 +340,9 @@ Meta workflows use BPMN elements only. The only Imixs extension item is the mode
 
 **Model items**
 
-| Item            | Stored in                        | Description                                  |
-| --------------- | -------------------------------- | -------------------------------------------- |
-| `workflow.type` | Definitions of a meta model      | `meta` - marks the model as a meta model     |
+| Item            | Stored in                   | Description                              |
+| --------------- | --------------------------- | ---------------------------------------- |
+| `workflow.type` | Definitions of a meta model | `meta` - marks the model as a meta model |
 
 **Workitem items**
 
