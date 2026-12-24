@@ -55,7 +55,8 @@ public class TestModelManagerMetaWorkflow {
 
     /**
      * The message interface lists start, select, published and completion messages
-     * in this order. A message of an Imixs event is not part of the interface.
+     * in this order. A message of an Imixs event is a published message - never a
+     * select message.
      */
     @Test
     public void testFindMessageInterfaceByGroup() throws ModelException {
@@ -68,15 +69,16 @@ public class TestModelManagerMetaWorkflow {
                 .map(message -> message.getItemValueString(ModelManager.MESSAGE_ITEM_TYPE))
                 .collect(Collectors.toList());
 
-        assertEquals(List.of("create", "Select offer", "Offer released", "Accepted"), names);
+        assertEquals(List.of("create", "Select offer", "Accepted directly", "Offer released", "Accepted"), names);
         assertEquals(List.of(ModelManager.MESSAGE_TYPE_START, ModelManager.MESSAGE_TYPE_SELECT,
-                ModelManager.MESSAGE_TYPE_PUBLISHED, ModelManager.MESSAGE_TYPE_COMPLETION), types);
+                ModelManager.MESSAGE_TYPE_PUBLISHED, ModelManager.MESSAGE_TYPE_PUBLISHED,
+                ModelManager.MESSAGE_TYPE_COMPLETION), types);
 
         assertEquals("Creates a new offer", messages.get(0).getItemValueString(ModelManager.MESSAGE_ITEM_DOCUMENTATION));
         assertEquals("The offer was sent to the customer",
-                messages.get(2).getItemValueString(ModelManager.MESSAGE_ITEM_DOCUMENTATION));
-        assertEquals("The customer accepted the offer",
                 messages.get(3).getItemValueString(ModelManager.MESSAGE_ITEM_DOCUMENTATION));
+        assertEquals("The customer accepted the offer",
+                messages.get(4).getItemValueString(ModelManager.MESSAGE_ITEM_DOCUMENTATION));
     }
 
     /**
@@ -91,11 +93,17 @@ public class TestModelManagerMetaWorkflow {
     }
 
     /**
-     * The messages used by the MetaWorkflowPlugin are based on the same rules.
+     * The messages sent by the CoreWorkflowPlugin are based on the same rules: the
+     * messages of the processed event.
      */
     @Test
-    public void testFindMessagesByTask() {
-        assertEquals(List.of("Offer released"), modelManager.findMessagesByTask(coreModel, 1100));
-        assertTrue(modelManager.findMessagesByTask(coreModel, 1000).isEmpty());
+    public void testFindMessagesByEvent() {
+        ItemCollection release = new ItemCollection();
+        release.setItemValue("id", "CatchEvent_2");
+        assertEquals(List.of("Offer released"), modelManager.findMessagesByEvent(coreModel, release));
+
+        ItemCollection accept = new ItemCollection();
+        accept.setItemValue("id", "CatchEvent_4");
+        assertTrue(modelManager.findMessagesByEvent(coreModel, accept).isEmpty());
     }
 }

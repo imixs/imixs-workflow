@@ -21,7 +21,6 @@ import java.util.logging.Logger;
 import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.ModelManager;
 import org.imixs.workflow.bpmn.BPMNUtil;
-import org.imixs.workflow.engine.EventLogService;
 import org.imixs.workflow.engine.MetaWorkflowHandler;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
@@ -29,24 +28,23 @@ import org.imixs.workflow.exceptions.PluginException;
 import org.openbpmn.bpmn.BPMNModel;
 import org.openbpmn.bpmn.BPMNTypes;
 
-import jakarta.inject.Inject;
-
 /**
  * The MetaWorkflowPlugin controls the communication between a meta workflow and
  * its core processes. The communication is based on BPMN Messages only - no
  * Imixs extension items are needed. The plugin is registered in the meta model.
  * <p>
  * The relation between a meta instance and its core processes is stored in the
- * core instance by the item {@code $metaprocessRef} holding the $uniqueID of
- * the core worklfow instance.
+ * core process by the item {@code $metaprocessRef} holding the $uniqueIDs of
+ * the meta instances.
  * <p>
  * <strong>Meta → Core: starting a core process</strong>
  * <p>
  * An event of a meta model can refer to BPMN Messages in the form
  * {@code <workflow group>:<message>} (e.g. 'Offer:create'). If the core model
  * of the workflow group defines a Message Start Event with this message, the
- * plugin starts a new core process and appends its $uniqueID to the item
- * {@code $metaprocessRef}. The init event following the Message Start Event and
+ * plugin starts a new core process and appends the $uniqueID of the meta
+ * instance to the item {@code $metaprocessRef} of the core process. The init
+ * event following the Message Start Event and
  * its start task are resolved from the latest model version of the workflow
  * group.
  * <p>
@@ -55,9 +53,13 @@ import jakarta.inject.Inject;
  * message) and is ignored by the plugin (see {@link MetaWorkflowHandler}). A
  * message not defined by the message interface of the core model is an error of
  * the meta model and causes a PluginException.
+ * <p>
+ * The messages sent by a core process back to its meta instances are published
+ * by the {@link CoreWorkflowPlugin}.
  *
  * @author rsoika
  * @version 2.0
+ * @see CoreWorkflowPlugin
  * @see MetaWorkflowHandler
  */
 public class MetaWorkflowPlugin extends AbstractPlugin {
@@ -69,9 +71,6 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
     public static final String CORE_PROCESS_FAILED = "CORE_PROCESS_FAILED";
 
     private static final Logger logger = Logger.getLogger(MetaWorkflowPlugin.class.getName());
-
-    @Inject
-    EventLogService eventLogService;
 
     @Override
     public ItemCollection run(ItemCollection workitem, ItemCollection event) throws PluginException {
@@ -85,7 +84,7 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 if (pos <= 0 || pos == message.length() - 1) {
                     continue; // not a meta workflow message
                 }
-                logger.log(Level.INFO, "├── metaworkflow found meta message ✉ '" + message + "'");
+                logger.log(Level.INFO, "├── metaworkflow found meta message ✉ ''{0}''", message);
                 String workflowGroup = message.substring(0, pos).trim();
                 String messageName = message.substring(pos + 1).trim();
                 String version = getWorkflowService().findModelVersionByGroup(workflowGroup);
@@ -193,32 +192,6 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
      */
     protected void prepareCoreProcess(ItemCollection metaWorkitem, ItemCollection coreProcess) {
         // no op
-    }
-
-    /**
-     * Sends a message by creating a new EventLog entry with the topic
-     * {@code metaworkflow.message}. The reference of the entry is the $uniqueID of
-     * the sending process. The receivers are resolved later by the
-     * {@link MetaWorkflowHandler}, so the sender needs no access to any meta
-     * instance.
-     *
-     * @param workitem     - the process instance sending the message
-     * @param message      - name of the message
-     * @param modelManager - model manager instance
-     */
-    protected void sendMessage(ItemCollection workitem, String message, ModelManager modelManager)
-            throws ModelException {
-        if (message == null || message.isBlank()) {
-            return;
-        }
-        ItemCollection data = new ItemCollection();
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_EVENTLOG_GROUP, workitem.getWorkflowGroup());
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_EVENTLOG_MESSAGE, message.trim());
-        data.replaceItemValue(MetaWorkflowHandler.ITEM_METAPROCESSREF,
-                workitem.getItemValue(MetaWorkflowHandler.ITEM_METAPROCESSREF));
-        eventLogService.createEvent(MetaWorkflowHandler.EVENTLOG_TOPIC_MESSAGE, workitem.getUniqueID(), data);
-
-        logger.log(Level.INFO, "├── publish message '" + message.trim() + " '" + workitem.getUniqueID() + "'");
     }
 
 }

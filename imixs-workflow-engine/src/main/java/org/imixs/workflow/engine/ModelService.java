@@ -38,6 +38,7 @@ import org.imixs.workflow.Plugin;
 import org.imixs.workflow.WorkflowKernel;
 import org.imixs.workflow.bpmn.BPMNUtil;
 import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
+import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
 import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.AccessDeniedException;
 import org.imixs.workflow.exceptions.ModelException;
@@ -311,6 +312,19 @@ public class ModelService {
     /**
      * Returns true if the model with the given version is a core model. A core
      * model registers the {@link CoreWorkflowPlugin} in its plugin list (item
+     * {@code txtplugins} of the definitions). Only core models can be started or
+     * selected by a meta model.
+     *
+     * @param version - model version
+     * @return true if the model exists and is a core model
+     */
+    public boolean isCoreModel(String version) {
+        return hasPlugin(version, CoreWorkflowPlugin.class);
+    }
+
+    /**
+     * Returns true if the model with the given version is a core model. A core
+     * model registers the {@link CoreWorkflowPlugin} in its plugin list (item
      * {@code txtplugins} of the definitions).
      *
      * @param version - model version
@@ -359,37 +373,39 @@ public class ModelService {
 
     /**
      * Returns a sorted list of all workflow groups of core models. A group belongs
-     * to a core model if its latest model version is not a meta model. Only these
-     * groups can be started or selected by a meta model.
+     * to a core model if its latest model version is a core model (see
+     * {@link #isCoreModel(String)}). Only these groups can be started or selected
+     * by a meta model.
      *
      * @return sorted list of core workflow groups - can be empty
      */
     public List<String> findAllCoreWorkflowGroups() {
-        return findAllWorkflowGroupsByType(false);
+        return findAllWorkflowGroupsByPlugin(CoreWorkflowPlugin.class);
     }
 
     /**
      * Returns a sorted list of all workflow groups of meta models. A group belongs
-     * to a meta model if its latest model version is a meta model.
+     * to a meta model if its latest model version is a meta model (see
+     * {@link #isMetaModel(String)}).
      *
      * @return sorted list of meta workflow groups - can be empty
      */
     public List<String> findAllMetaWorkflowGroups() {
-        return findAllWorkflowGroupsByType(true);
+        return findAllWorkflowGroupsByPlugin(MetaWorkflowPlugin.class);
     }
 
     /**
-     * Returns all workflow groups whose latest model version is (or is not) a meta
-     * model.
+     * Returns all workflow groups whose latest model version registers the given
+     * plugin class.
      */
-    private List<String> findAllWorkflowGroupsByType(boolean meta) {
+    private List<String> findAllWorkflowGroupsByPlugin(Class<? extends Plugin> pluginClass) {
         List<String> result = new ArrayList<>();
         for (String group : findAllWorkflowGroups()) {
             if (group == null || group.isBlank()) {
                 continue;
             }
             try {
-                if (isMetaModel(findVersionByGroup(group)) == meta) {
+                if (hasPlugin(findVersionByGroup(group), pluginClass)) {
                     result.add(group);
                 }
             } catch (ModelException e) {

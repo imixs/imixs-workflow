@@ -23,6 +23,7 @@ import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.ModelManager;
 import org.imixs.workflow.bpmn.BPMNUtil;
 import org.imixs.workflow.engine.jpa.EventLog;
+import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
 import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
@@ -37,19 +38,21 @@ import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 
 /**
- * The MetaWorkflowHandler delivers the messages sent by process instances to
- * all meta instances referring to the sender.
+ * The MetaWorkflowHandler delivers the messages sent by core processes to their
+ * meta instances.
  * <p>
- * Messages are created by the {@link MetaWorkflowPlugin} as EventLog entries
+ * Messages are created by the {@link CoreWorkflowPlugin} as EventLog entries
  * with the topic {@code metaworkflow.message}. The EventLog refID is the
  * $uniqueID of the sending process. The data of the EventLog entry contains:
  * <ul>
  * <li>{@code $metaprocess.group} - workflow group of the sending process
  * <li>{@code $metaprocess.message} - name of the message
+ * <li>{@code $metaprocessref} - $uniqueIDs of the receiving meta instances
  * </ul>
  * <p>
- * The receivers are all meta instances reffered by teh the item
- * {@code $metaprocessRef}. A message without receivers is discarded.
+ * The receivers are all meta instances referred by the item
+ * {@code $metaprocessref} of the EventLog entry. A message without receivers is
+ * discarded.
  * <p>
  * The method {@link #processEventLog()} is called by the
  * {@link AsyncEventScheduler} running as a system user, because the user who
@@ -65,7 +68,7 @@ import jakarta.persistence.OptimisticLockException;
  *
  * @author rsoika
  * @version 2.0
- * @see MetaWorkflowPlugin
+ * @see CoreWorkflowPlugin
  * @see AsyncEventScheduler
  */
 @DeclareRoles({ "org.imixs.ACCESSLEVEL.NOACCESS", "org.imixs.ACCESSLEVEL.READERACCESS",
@@ -83,9 +86,6 @@ public class MetaWorkflowHandler {
     // EventLog data items
     public static final String ITEM_EVENTLOG_GROUP = "$metaprocess.group";
     public static final String ITEM_EVENTLOG_MESSAGE = "$metaprocess.message";
-
-    // page size used to resolve the receivers of a message
-    private static final int PAGE_SIZE = 999;
 
     private static final Logger logger = Logger.getLogger(MetaWorkflowHandler.class.getName());
 

@@ -4,6 +4,9 @@
     <imixs:item name="txtworkflowmodelversion" type="xs:string">
       <imixs:value><![CDATA[offer-1.0.0]]></imixs:value>
     </imixs:item>
+    <imixs:item name="txtplugins" type="xs:string">
+      <imixs:value><![CDATA[org.imixs.workflow.engine.plugins.CoreWorkflowPlugin]]></imixs:value>
+    </imixs:item>
   </bpmn2:extensionElements>
   <bpmn2:message id="Message_1" name="create"/>
   <bpmn2:message id="Message_2" name="Select offer"/>

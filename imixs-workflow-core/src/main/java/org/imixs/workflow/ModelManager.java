@@ -704,9 +704,9 @@ public class ModelManager {
      * </ul>
      * The messages are returned in this order: start messages (Message Start
      * Events), select messages (Message Catch Events without an Imixs activityid
-     * leading to a task), published messages (Message Throw Events following a
-     * task) and completion messages (names of the end tasks). Each part is sorted
-     * by name. A name is returned only once per type.
+     * leading to a task), published messages (messages of Imixs events) and
+     * completion messages (names of the end tasks). Each part is sorted by name. A
+     * name is returned only once per type.
      * <p>
      * A meta instance only receives messages from core processes it started or
      * selected. So if the group defines neither a start message nor a select
@@ -736,6 +736,10 @@ public class ModelManager {
             } else if (isSelectEvent(event)) {
                 addMessageEntities(selectMessages, MESSAGE_TYPE_SELECT, lookupMessageNames(model, event),
                         event.getDocumentation());
+            } else if (BPMNUtil.isImixsEventElement(event)) {
+                // a message of an Imixs event is published each time the event is processed
+                addMessageEntities(publishedMessages, MESSAGE_TYPE_PUBLISHED, lookupMessageNames(model, event),
+                        event.getDocumentation());
             }
         }
         if (startMessages.isEmpty() && selectMessages.isEmpty()) {
@@ -743,15 +747,6 @@ public class ModelManager {
             return result;
         }
 
-        for (Activity task : process.getActivities()) {
-            if (!BPMNUtil.isImixsTaskElement(task)) {
-                continue;
-            }
-            for (Event throwEvent : lookupThrowEvents(task)) {
-                addMessageEntities(publishedMessages, MESSAGE_TYPE_PUBLISHED, lookupMessageNames(model, throwEvent),
-                        throwEvent.getDocumentation());
-            }
-        }
         BPMNEndElementIterator<Activity> endTasks = new BPMNEndElementIterator<>(process,
                 node -> (BPMNUtil.isImixsTaskElement(node)));
         while (endTasks.hasNext()) {
@@ -804,20 +799,6 @@ public class ModelManager {
     }
 
     /**
-     * Returns all BPMN Message Throw Events directly following the given task.
-     */
-    private List<Event> lookupThrowEvents(Activity task) {
-        List<Event> result = new ArrayList<>();
-        for (SequenceFlow flow : task.getOutgoingSequenceFlows()) {
-            BPMNElementNode target = flow.getTargetElement();
-            if (target instanceof Event && BPMNTypes.THROW_EVENT.equals(target.getType())) {
-                result.add((Event) target);
-            }
-        }
-        return result;
-    }
-
-    /**
      * Returns the init event following the Message Start Event with the given
      * message in a Process Group.
      * <p>
@@ -852,34 +833,6 @@ public class ModelManager {
             }
         }
         return null;
-    }
-
-    /**
-     * Returns the names of all BPMN Messages thrown by a given Task. A Task throws
-     * a Message if it is directly followed by a BPMN Message Throw Event
-     * (intermediateThrowEvent with a messageEventDefinition).
-     * <p>
-     * Example:
-     * 
-     * <pre>
-     * [Task] → (Message Throw Event) - messageRef → Message "Offer released"
-     * </pre>
-     * 
-     * @param model  - the BPMN model
-     * @param taskID - the task id
-     * @return list of message names - can be empty
-     */
-    public List<String> findMessagesByTask(final BPMNModel model, int taskID) {
-        List<String> result = new ArrayList<>();
-        String key = BPMNUtil.getVersion(model) + "~" + taskID;
-        Activity task = (Activity) bpmnElementCache.computeIfAbsent(key, k -> lookupTaskElementByID(model, taskID));
-        if (task == null) {
-            return result;
-        }
-        for (Event throwEvent : lookupThrowEvents(task)) {
-            result.addAll(lookupMessageNames(model, throwEvent));
-        }
-        return result;
     }
 
     /**

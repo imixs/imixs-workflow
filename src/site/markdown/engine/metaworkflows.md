@@ -17,7 +17,7 @@ A meta workflow consists of two levels:
 - **The meta workflow instance** is a high-level business process instance based on a meta model. It holds the business-level status, project-wide data and its own ACL.
 - **The core workflow instances** are independent technical process instances. They run independently in the system with their own forms, events, ACLs and plugins.
 
-The relation between both levels is stored in the core instance by the item `$metaprocessRef` holding the `$uniqueID`s of the meta instance.
+The relation between both levels is stored in the core instance by the item `$metaprocessRef` holding the `$uniqueID`s of the meta instances.
 
 The two levels communicate in two directions:
 
@@ -30,20 +30,34 @@ A core process model publishes messages, similar to the public methods of an API
 
 ### Meta Models and Core Models
 
-A meta model is identified by the optional plugin class `MetaWorkflowPlugin`. Only if this class is member of the plugin list, the model is handeled as a meta model.
+The type of a model is defined by its plugin list (item `txtplugins` of the model definitions):
 
-A core model is identified by the optional plugin class `CoreWorkflowPlugin`. Only if this class is member of the plugin list, the model is handeled as a core model.
+- A **meta model** registers the plugin `org.imixs.workflow.engine.plugins.MetaWorkflowPlugin`.
+- A **core model** registers the plugin `org.imixs.workflow.engine.plugins.CoreWorkflowPlugin`.
+
+A model without one of these plugins is a regular workflow model. It is neither a meta model nor a core model and can not be started or selected by a meta model.
+
+```xml
+<bpmn2:definitions ...>
+  <bpmn2:extensionElements>
+    <imixs:item name="txtplugins" type="xs:string">
+      <imixs:value><![CDATA[org.imixs.workflow.engine.plugins.CoreWorkflowPlugin]]></imixs:value>
+    </imixs:item>
+  </bpmn2:extensionElements>
+```
+
+The `ModelService` provides the methods `isMetaModel(version)`, `isCoreModel(version)`, `getMetaModelVersions()`, `findAllCoreWorkflowGroups()` and `findAllMetaWorkflowGroups()`. The type of a workflow group is defined by its latest model version.
 
 Meta models are exclusive: a meta model is not used as a core process of another meta model. So the workflow groups of meta models are never offered as core processes.
 
-### The `MetaWorkflowPlugin`
+### The Plugins
 
-On the model level, the connector component between these two model types is the `MetaWorkflowPlugin`. It must be registered in both workflow models - the meta model and the core models:
+On the model level, the connector components between these two model types are the `MetaWorkflowPlugin` and the `CoreWorkflowPlugin`:
 
-| Model      | The plugin is used to...                           |
-| ---------- | -------------------------------------------------- |
-| Meta model | start core processes (by a message of an event)    |
-| Core model | publish messages (by message events and end tasks) |
+| Model      | Plugin               | The plugin is used to...                        |
+| ---------- | -------------------- | ----------------------------------------------- |
+| Meta model | `MetaWorkflowPlugin` | start core processes (by a message of an event) |
+| Core model | `CoreWorkflowPlugin` | publish messages (by events and end tasks)      |
 
 The messages are delivered by the `MetaWorkflowHandler` called by the `AsyncEventScheduler`.
 
@@ -53,14 +67,14 @@ The messages are delivered by the `MetaWorkflowHandler` called by the `AsyncEven
 | ----------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------- |
 | Process modeler (core model)        | Models end tasks and, if needed, start, select and published messages         | nothing                                  |
 | User working on a core process      | Processes the core process with his own access rights                         | nothing - not even read access is needed |
-| `MetaWorkflowPlugin`                | Writes an EventLog entry with the `$uniqueID` of the sending core process     | nothing                                  |
+| `CoreWorkflowPlugin`                | Writes an EventLog entry with the `$uniqueID`s of the meta instances          | nothing                                  |
 | Process owner (meta model)          | Starts core processes and defines message events for relevant messages        | everything                               |
-| `MetaWorkflowHandler` (system user) | Resolves the meta instances referencing the sender and processes their events | everything                               |
+| `MetaWorkflowHandler` (system user) | Loads the receiving meta instances and processes their events                 | everything                               |
 
 This design keeps both levels strictly decoupled:
 
-- **No access rights needed.** The plugin neither reads nor addresses a meta instance. It only stores the `$uniqueID` of the sending core process. The receivers are resolved later by the `MetaWorkflowHandler` running as a system user. So a message is sent even if the user is not allowed to see the meta instance.
-- **Transactional consistency.** The EventLog entry used by the `MetaWorkflowPlugin` is created in the same transaction as the processing of the core process. If the processing fails, no message is sent. So a message never refers to a step that did not happen.
+- **No access rights needed.** The plugin neither reads nor processes a meta instance. It only copies the `$uniqueID`s of the item `$metaprocessRef` of the core process into the EventLog entry. The meta instances are loaded later by the `MetaWorkflowHandler` running as a system user. So a message is sent even if the user is not allowed to see the meta instance.
+- **Transactional consistency.** The EventLog entry created by the `CoreWorkflowPlugin` is created in the same transaction as the processing of the core process. If the processing fails, no message is sent. So a message never refers to a step that did not happen.
 - **The meta model decides.** Whether a message has any effect is defined in the meta model only. Without a matching message event the meta instance remains unchanged.
 
 ## Starting a new Core Process
@@ -114,7 +128,7 @@ When the meta instance is processed by an event with such a message, the plugin:
 2. resolves the latest model version of the workflow group,
 3. resolves the Message Start Event with the matching message, and the init event and start task following it,
 4. creates and processes the new core process,
-5. appends the `$uniqueID` of the meta process to the item `$metaprocessRef`.
+5. appends the `$uniqueID` of the meta instance to the item `$metaprocessRef` of the core process.
 
 The core process is created in the same transaction and with the access rights of the user processing the meta instance. So this user needs the right to create a process instance of the core model.
 
@@ -124,7 +138,7 @@ Events without a message (e.g. a _Save_ event) do not start a core process. An e
 
 ## Referencing Existing Processes
 
-A meta instance can also reference a process it did not start - for example an existing contract a new project belongs to. Such a process is the **context** of the meta instance. Its `$uniqueID` is appended to the item `$metaprocessRef` like the `$uniqueID` of a started core process. From then on, the meta instance receives its messages in the same way. A process can be the context of any number of meta instances. Its messages are delivered to all of them.
+A meta instance can also reference a process it did not start - for example an existing contract a new project belongs to. Such a process is the **context** of the meta instance. The `$uniqueID` of the meta instance is appended to the item `$metaprocessRef` of the context, like for a started core process. From then on, the meta instance receives its messages in the same way. A process can be the context of any number of meta instances. Its messages are delivered to all of them.
 
 ### Declaring a Selectable Task
 
@@ -154,23 +168,23 @@ A core model can declare several select messages, for example _Select contract_ 
 
 In the meta model, an event refers to the select message in the form `<workflow group>:<message>`, for example `Contract:Select contract`. The meta modeler offers these messages to the process owner like any other message of a core model.
 
-The selection itself is done by the application. For an event with a select message, the form of the meta instance offers the instances of the workflow group in the task the select event leads to. The selected `$uniqueID` is appended to `$metaprocessRef`.
+The selection itself is done by the application. For an event with a select message, the form of the meta instance offers the instances of the workflow group in the task the select event leads to. The `$uniqueID` of the meta instance is appended to the item `$metaprocessRef` of the selected process.
 
 **Note:**
 
-- An application must always append to `$metaprocessRef` and never replace it. Otherwise the references to existing core processes are lost.
+- An application must always append to `$metaprocessRef` and never replace it. Otherwise the references to other meta instances are lost.
 - The task of the context is verified only at the time of selection. If the context moves on later, it remains referenced. The meta instance reacts to such changes by message events, for example `Contract:Cancelled`.
-- A context sends messages only if the `MetaWorkflowPlugin` is registered in its model.
+- A context sends messages only if the `CoreWorkflowPlugin` is registered in its model.
 
 ## Core Process Messages
 
-Also a core process communicates with its meta instance by messages. A message has a name and is sent in two cases: when the core process reaches a task publishing a message, and when it reaches an end task.
+Also a core process communicates with its meta instance by messages. A message has a name and is sent by the `CoreWorkflowPlugin` in two cases: when the core process processes an event publishing a message, and when it reaches an end task.
 
-A message is delivered to all meta instances refered by the item `$metaprocessRef`. Typically this is exactly one meta instance - the one that started the core process. If no meta instance references the core process, the message is discarded.
+A message is delivered to all meta instances referred by the item `$metaprocessRef`. Typically this is exactly one meta instance - the one that started the core process. If no meta instance references the core process, no message is sent.
 
 ### Published Messages
 
-The process modeler can publish a message on any event of a core model by attaching a BPMN **Message Object** to the **BPMN Cath Event**.
+The process modeler can publish a message on any Imixs event of a core model by attaching a BPMN **Message** to the event (a `messageEventDefinition` of the Intermediate Catch Event). The name of the BPMN Message is the name of the published message.
 
 ```
 [Check offer] → (release ✉ Message:"released") → [Offer released]
@@ -184,9 +198,11 @@ Each time a core process processes the event, the message is sent - also if an e
 <bpmn2:message id="Message_2" name="released"/>
 ...
 <bpmn2:intermediateCatchEvent id="Event_1" imixs:activityid="20" name="Release">
-      <bpmn2:messageEventDefinition id="messageEventDefinition_Eygofw" messageRef="Message_2"/>
+  <bpmn2:messageEventDefinition id="messageEventDefinition_Eygofw" messageRef="Message_2"/>
 </bpmn2:intermediateCatchEvent>
 ```
+
+In contrast to a select event, the event has an `imixs:activityid`. It is a regular Imixs event processed by the user, which in addition publishes the message.
 
 Published messages allow a meta instance to react while the core process is still running. For example, a customer may request an initial sampling for an offer. The offer is not accepted yet, but from the business point of view the project moves on into the initial sampling phase.
 
@@ -202,7 +218,7 @@ End tasks always send a message. No further configuration is needed, so a core p
 
 ### Delivery
 
-Each message is stored as an EventLog entry with the topic `metaworkflow.message` and the `$uniqueID` of the sending core process as reference. The `MetaWorkflowHandler` resolves all meta instances holding this `$uniqueID` in the item `$metaprocessRef` and delivers the message to each of them. The messages are processed asynchronously in the order they were sent.
+Each message is stored as an EventLog entry with the topic `metaworkflow.message` and the `$uniqueID` of the sending core process as reference. The entry holds the `$uniqueID`s of the receiving meta instances, copied from the item `$metaprocessRef` of the core process. The `MetaWorkflowHandler` loads each of these meta instances and delivers the message. The messages are processed asynchronously in the order they were sent.
 
 ## Message Events
 
@@ -265,7 +281,7 @@ A meta modeler can offer the process owner the list of available messages for ea
 
 1. **Start messages:** the messages of all Message Start Events of the core model,
 2. **Select messages:** the messages of all Intermediate Message Catch Events without `imixs:activityid` leading to a task,
-3. **Published messages:** the messages of all Message Throw Events following a task,
+3. **Published messages:** the messages of all Imixs events (with `imixs:activityid`),
 4. **Completion messages:** the names of all end tasks of the core model.
 
 Each message is returned as an `ItemCollection` with the items `name`, `type` (`start`, `select`, `published` or `completion`) and `documentation` (the documentation of the event or end task defining the message). Each part is sorted by name.
@@ -274,7 +290,7 @@ A workflow group without any start message or select message has an empty messag
 
 ## Example: Project Order
 
-The core process _Offer_ defines the Message Start Event `create`, publishes the message _Initial sampling requested_ on its task _Initial sampling requested_ and defines the end tasks _Accepted_ and _Rejected_. The core processes _Inquiry_, _Order_ and _Invoice_ also define a Message Start Event `create`, and _Inquiry_ and _Order_ define an end task named _Completed_.
+The core process _Offer_ defines the Message Start Event `create`, publishes the message _Initial sampling requested_ on its event _Request initial sampling_ and defines the end tasks _Accepted_ and _Rejected_. The core processes _Inquiry_, _Order_ and _Invoice_ also define a Message Start Event `create`, and _Inquiry_ and _Order_ define an end task named _Completed_.
 
 The meta model _Project Order_ could define the following tasks and events:
 
@@ -302,13 +318,9 @@ Messages are processed by the `AsyncEventScheduler`. The scheduler must be enabl
 
 See the section [Async Events](./asyncevents.html) for details.
 
-The receivers of a message are resolved by a search query. The item `$metaprocessRef` must therefore be part of the search index as a non-analyzed field:
-
-    index.fields.noanalyze=$metaprocessref
-
 ## Reference
 
-Meta workflows use BPMN elements only. The only Imixs extension item is the model type `workflow.type=meta` of a meta model.
+Meta workflows use BPMN elements only. The type of a model is defined by its plugin list.
 
 **BPMN elements**
 
@@ -316,25 +328,26 @@ Meta workflows use BPMN elements only. The only Imixs extension item is the mode
 | ------------------------------------------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Message Start Event                                                | Core model | The core process can be started by this message                                                                                                             |
 | Message Catch Event without `imixs:activityid` (leading to a task) | Core model | The task allows to select the process as the context of a meta instance by this message                                                                     |
-| Message Throw Event (following a task)                             | Core model | The task sends the referred message each time it is reached                                                                                                 |
+| Imixs event with a message (with `imixs:activityid`)               | Core model | The event sends the referred message each time it is processed                                                                                              |
 | End Event (following a task)                                       | Core model | The task sends its own name as completion message                                                                                                           |
 | Event with message `<group>:<message>`                             | Meta model | Starts a core process (start message), selects a context (select message) or reacts to a message of a core process - an event can refer to several messages |
 
 **Model items**
 
-| Item            | Stored in                   | Description                              |
-| --------------- | --------------------------- | ---------------------------------------- |
-| `workflow.type` | Definitions of a meta model | `meta` - marks the model as a meta model |
+| Item         | Stored in              | Description                                                                      |
+| ------------ | ---------------------- | -------------------------------------------------------------------------------- |
+| `txtplugins` | Definitions of a model | `MetaWorkflowPlugin` marks a meta model, `CoreWorkflowPlugin` marks a core model |
 
 **Workitem items**
 
-| Item              | Stored in     | Description                                           |
-| ----------------- | ------------- | ----------------------------------------------------- |
-| `$metaprocessRef` | Meta instance | List of `$uniqueID`s of all referenced core processes |
+| Item              | Stored in    | Description                                            |
+| ----------------- | ------------ | ------------------------------------------------------ |
+| `$metaprocessRef` | Core process | List of `$uniqueID`s of all referencing meta instances |
 
 **EventLog entry** (topic `metaworkflow.message`, reference = `$uniqueID` of the sending core process):
 
-| Item                   | Description                                |
-| ---------------------- | ------------------------------------------ |
-| `$metaprocess.group`   | Workflow group of the sending core process |
-| `$metaprocess.message` | Name of the message                        |
+| Item                   | Description                                  |
+| ---------------------- | -------------------------------------------- |
+| `$metaprocess.group`   | Workflow group of the sending core process   |
+| `$metaprocess.message` | Name of the message                          |
+| `$metaprocessref`      | `$uniqueID`s of the receiving meta instances |

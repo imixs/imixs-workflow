@@ -164,7 +164,9 @@ public class TestModelService {
 
 	/**
 	 * Tests the distinction between core and meta models based on the
-	 * MetaWorkflowPlugin in the plugin list of the model definitions.
+	 * MetaWorkflowPlugin and the CoreWorkflowPlugin in the plugin list of the
+	 * model definitions. A model without one of these plugins is neither a core
+	 * nor a meta model.
 	 */
 	@Test
 	public void testMetaAndCoreModels() {
@@ -178,12 +180,17 @@ public class TestModelService {
 		assertFalse(modelService.isMetaModel("unknown"));
 		assertFalse(modelService.isMetaModel(null));
 
+		assertTrue(modelService.isCoreModel("offer-1.0.0"));
+		assertFalse(modelService.isCoreModel("project-1.0.0"));
+		assertFalse(modelService.isCoreModel("1.0.0"));
+		assertFalse(modelService.isCoreModel("unknown"));
+		assertFalse(modelService.isCoreModel(null));
+
 		assertEquals(List.of("project-1.0.0"), modelService.getMetaModelVersions());
 		assertEquals(List.of("Project Order"), modelService.findAllMetaWorkflowGroups());
 
-		List<String> coreGroups = modelService.findAllCoreWorkflowGroups();
-		assertTrue(coreGroups.contains("Offer"));
-		assertFalse(coreGroups.contains("Project Order"));
+		// groups of models without the CoreWorkflowPlugin are not offered
+		assertEquals(List.of("Offer"), modelService.findAllCoreWorkflowGroups());
 	}
 
 }
