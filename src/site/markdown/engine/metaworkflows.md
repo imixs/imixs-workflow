@@ -30,22 +30,11 @@ A core process model publishes messages, similar to the public methods of an API
 
 ### Meta Models and Core Models
 
-A meta model is marked by the Imixs item `workflow.type` with the value `meta` in the definitions of the BPMN model:
+A meta model is identified by the optional plugin class `MetaWorkflowPlugin`. Only if this class is member of the plugin list, the model is handeled as a meta model.
 
-```xml
-<bpmn2:definitions ...>
-  <bpmn2:extensionElements>
-    <imixs:item name="workflow.type" type="xs:string">
-      <imixs:value><![CDATA[meta]]></imixs:value>
-    </imixs:item>
-  </bpmn2:extensionElements>
-```
-
-All models without this item are core models. The modeler a model was created with (the attribute `exporter`) is not relevant - a meta model can be created with any BPMN modeler. The Imixs-Diagram meta modeler sets the item automatically.
+A core model is identified by the optional plugin class `CoreWorkflowPlugin`. Only if this class is member of the plugin list, the model is handeled as a core model.
 
 Meta models are exclusive: a meta model is not used as a core process of another meta model. So the workflow groups of meta models are never offered as core processes.
-
-The type of a model can be verified by `BPMNUtil.isMetaModel(model)`. The `ModelService` provides the methods `isMetaModel(version)`, `getMetaModelVersions()`, `findAllCoreWorkflowGroups()` and `findAllMetaWorkflowGroups()`. The type of a workflow group is defined by its latest model version.
 
 ### The `MetaWorkflowPlugin`
 
@@ -181,30 +170,23 @@ A message is delivered to all meta instances refered by the item `$metaprocessRe
 
 ### Published Messages
 
-The process modeler can publish a message on any task of a core model by attaching a BPMN **Message Throw Event** to the task. The Message Throw Event refers to a BPMN **Message**, whose name is the name of the message.
+The process modeler can publish a message on any event of a core model by attaching a BPMN **Message Object** to the **BPMN Cath Event**.
 
 ```
-[Check offer] → (release) → [Offer released] → ✉ Message Throw Event "Offer released"
+[Check offer] → (release ✉ Message:"released") → [Offer released]
 ```
 
-Each time a core process reaches the task, the message is sent - also if an event leads back into the same task (e.g. a _Save_ event). Whether a message is relevant is decided by the meta model alone.
+Each time a core process processes the event, the message is sent - also if an event leads back into the same task (e.g. a _Save_ event). Whether a message is relevant is decided by the meta model alone.
 
 **BPMN 2.0 Definition**
 
 ```xml
-<bpmn2:message id="Message_2" name="Initial sampling requested"/>
+<bpmn2:message id="Message_2" name="released"/>
 ...
-<bpmn2:task id="Task_5" name="Initial sampling requested">
-  <bpmn2:outgoing>SequenceFlow_9</bpmn2:outgoing>
-</bpmn2:task>
-<bpmn2:intermediateThrowEvent id="ThrowEvent_1" name="Initial sampling requested">
-  <bpmn2:incoming>SequenceFlow_9</bpmn2:incoming>
-  <bpmn2:messageEventDefinition id="MessageEventDefinition_2" messageRef="Message_2"/>
-</bpmn2:intermediateThrowEvent>
-<bpmn2:sequenceFlow id="SequenceFlow_9" sourceRef="Task_5" targetRef="ThrowEvent_1"/>
+<bpmn2:intermediateCatchEvent id="Event_1" imixs:activityid="20" name="Release">
+      <bpmn2:messageEventDefinition id="messageEventDefinition_Eygofw" messageRef="Message_2"/>
+</bpmn2:intermediateCatchEvent>
 ```
-
-The Message Throw Event has no outgoing sequence flow and does not affect the processing of the core process.
 
 Published messages allow a meta instance to react while the core process is still running. For example, a customer may request an initial sampling for an offer. The offer is not accepted yet, but from the business point of view the project moves on into the initial sampling phase.
 

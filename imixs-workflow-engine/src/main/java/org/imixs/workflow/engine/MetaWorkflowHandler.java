@@ -15,7 +15,6 @@
 
 package org.imixs.workflow.engine;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -27,7 +26,6 @@ import org.imixs.workflow.engine.jpa.EventLog;
 import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
-import org.imixs.workflow.exceptions.QueryException;
 import org.imixs.workflow.exceptions.WorkflowException;
 import org.openbpmn.bpmn.BPMNModel;
 
@@ -81,6 +79,7 @@ public class MetaWorkflowHandler {
 
     public static final String EVENTLOG_TOPIC_MESSAGE = "metaworkflow.message";
 
+    public static final String ITEM_METAPROCESSREF = "$metaprocessref";
     // EventLog data items
     public static final String ITEM_EVENTLOG_GROUP = "$metaprocess.group";
     public static final String ITEM_EVENTLOG_MESSAGE = "$metaprocess.message";
@@ -111,6 +110,11 @@ public class MetaWorkflowHandler {
     public void processEventLog() {
         List<EventLog> eventLogEntries = eventLogService.findEventsByTopic(100, EVENTLOG_TOPIC_MESSAGE);
 
+        if (eventLogEntries.size() == 0) {
+            return;
+        }
+        logger.log(Level.INFO,
+                "├── found " + eventLogEntries.size() + " " + EVENTLOG_TOPIC_MESSAGE + " event log entries");
         for (EventLog eventLogEntry : eventLogEntries) {
             try {
                 if (!eventLogService.lock(eventLogEntry)) {
@@ -118,42 +122,28 @@ public class MetaWorkflowHandler {
                 }
                 String senderID = eventLogEntry.getRef();
                 ItemCollection data = new ItemCollection(eventLogEntry.getData());
-                for (ItemCollection metaWorkitem : findMetaInstances(senderID)) {
-                    processMessage(metaWorkitem, senderID, data);
+                List<String> metaReferences = data.getItemValueList(MetaWorkflowHandler.ITEM_METAPROCESSREF,
+                        String.class);
+
+                if (metaReferences.size() == 0) {
+                    logger.log(Level.WARNING, "├── ⚠️ No meta instances found for sender id: " + senderID);
+                } else {
+                    for (String ref : metaReferences) {
+                        ItemCollection metaWorkitem = documentService.load(ref);
+                        if (metaWorkitem == null) {
+                            logger.log(Level.WARNING, "├── ⚠️ Meta instance '" + ref + "' not found!");
+                            continue;
+                        }
+                        processMessage(metaWorkitem, senderID, data);
+                    }
                 }
                 eventLogService.removeEvent(eventLogEntry.getId());
 
             } catch (OptimisticLockException e) {
                 // lock was not possible - continue....
-                logger.log(Level.INFO, "...unable to lock metaworkflow message: {0}", e.getMessage());
+                logger.log(Level.INFO, "├── unable to lock metaworkflow message: {0}", e.getMessage());
             }
         }
-    }
-
-    /**
-     * Returns all meta instances holding the given $uniqueID in the item
-     * {@code $metaprocessRef}.
-     *
-     * @param senderID - $uniqueID of the sending process
-     * @return list of meta instances - empty if no meta instance refers to the
-     *         sender
-     */
-    private List<ItemCollection> findMetaInstances(String senderID) {
-        List<ItemCollection> result = new ArrayList<>();
-        // item names are stored in lower case in the search index
-        String query = "(" + MetaWorkflowPlugin.ITEM_METAPROCESSREF + ":\"" + senderID + "\")";
-        try {
-            int pageIndex = 0;
-            List<ItemCollection> page;
-            do {
-                page = documentService.find(query, PAGE_SIZE, pageIndex++);
-                result.addAll(page);
-            } while (page.size() == PAGE_SIZE);
-        } catch (QueryException e) {
-            logger.log(Level.SEVERE, "failed to resolve metaworkflows of process {0}: {1}",
-                    new Object[] { senderID, e.getMessage() });
-        }
-        return result;
     }
 
     /**
@@ -170,18 +160,21 @@ public class MetaWorkflowHandler {
         try {
             ItemCollection messageEvent = findMessageEvent(metaWorkitem, group, message);
             if (messageEvent == null) {
-                logger.log(Level.FINE, "...no message event for ''{0}:{1}'' in metaworkflow {2} - message ignored",
+                logger.log(Level.INFO,
+                        "│   ├── message event ''{0}:{1}'' not defined in metaworkflow {2} - message ignored",
                         new Object[] { group, message, metaWorkitem.getUniqueID() });
                 return;
             }
+            logger.log(Level.INFO, "│   ├── metaworkflow {0} triggered by process {1} (''{2}:{3}'')",
+                    new Object[] { metaWorkitem.getUniqueID(), senderID, group, message });
             metaWorkitem.event(messageEvent.getItemValueInteger(BPMNUtil.EVENT_ITEM_EVENTID));
             workflowService.processWorkItemByNewTransaction(metaWorkitem);
-            logger.log(Level.INFO, "├── metaworkflow {0} triggered by process {1} (''{2}:{3}'')",
+            logger.log(Level.INFO, "│   ├── metaworkflow {0} triggered by process {1} (''{2}:{3}'')",
                     new Object[] { metaWorkitem.getUniqueID(), senderID, group, message });
 
         } catch (WorkflowException | InvalidAccessException | EJBException e) {
             // we also catch EJBExceptions here because we do not want to cancel the timer
-            logger.log(Level.SEVERE, "metaworkflow {0} processing failed: {1}",
+            logger.log(Level.SEVERE, "├── metaworkflow {0} processing failed: {1}",
                     new Object[] { metaWorkitem.getUniqueID(), e.getMessage() });
         }
     }

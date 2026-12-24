@@ -32,7 +32,6 @@ import org.imixs.workflow.exceptions.ModelException;
 import org.imixs.workflow.exceptions.PluginException;
 import org.imixs.workflow.exceptions.ProcessingErrorException;
 import org.openbpmn.bpmn.BPMNModel;
-import org.openbpmn.bpmn.BPMNNS;
 import org.openbpmn.bpmn.BPMNTypes;
 import org.openbpmn.bpmn.elements.Activity;
 import org.openbpmn.bpmn.elements.BPMNProcess;
@@ -788,9 +787,9 @@ public class ModelManager {
 
     /**
      * Returns true if the given event is a select event: a BPMN Message Catch Event
-     * without an Imixs activityid, leading to an Imixs task. A select event is never
-     * processed as an Imixs event. It declares that a process in this task can be
-     * selected as the context of a meta instance.
+     * without an Imixs activityid, leading to an Imixs task. A select event is
+     * never processed as an Imixs event. It declares that a process in this task
+     * can be selected as the context of a meta instance.
      */
     private boolean isSelectEvent(Event event) {
         if (!BPMNTypes.CATCH_EVENT.equals(event.getType()) || BPMNUtil.isImixsEventElement(event)) {
@@ -1092,18 +1091,8 @@ public class ModelManager {
             result.setItemValue("documentation", process.getDocumentation());
         }
 
-        Element extensionElement = model.findChildNodeByName(definition,
-                BPMNNS.BPMN2, "extensionElements");
-        Set<Element> imixsExtensionElements = BPMNUtil.findAllImixsElements(extensionElement, "item");
-        // iterate through set and verify the name attribute
-        for (Element extensionItem : imixsExtensionElements) {
-            String itemName = extensionItem.getAttribute("name");
-            if (itemName != null && !itemName.isEmpty()) {
-                // found
-                List<?> itemValueList = BPMNUtil.getItemValueList(extensionItem);
-                result.setItemValue(itemName, itemValueList);
-            }
-        }
+        // add all imixs extension items of the definitions element
+        result.replaceAllItems(BPMNUtil.getExtensionItems(model, definition).getAllItems());
         // convert model version new item name
         result.setItemValue(WorkflowKernel.MODELVERSION, result.getItemValueString("txtworkflowmodelversion"));
         return result;

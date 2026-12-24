@@ -30,16 +30,15 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import org.imixs.workflow.FileData;
 import org.imixs.workflow.ItemCollection;
+import org.imixs.workflow.Plugin;
 import org.imixs.workflow.WorkflowKernel;
 import org.imixs.workflow.bpmn.BPMNUtil;
+import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
+import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.AccessDeniedException;
 import org.imixs.workflow.exceptions.ModelException;
 import org.openbpmn.bpmn.BPMNModel;
@@ -77,6 +76,9 @@ import jakarta.inject.Inject;
 public class ModelService {
 
     private static final Logger logger = Logger.getLogger(ModelService.class.getName());
+
+    // item of the model definitions holding the plugin list
+    public static final String ITEM_PLUGINS = "txtplugins";
 
     // BPMNModel store
     private final ConcurrentHashMap<String, BPMNModelData> modelDataStore = new ConcurrentHashMap<>();
@@ -153,51 +155,29 @@ public class ModelService {
     /**
      * Adds a BPMNModel with its metadata into the local model store.
      * <p>
-     * The method pre initialize all processes within the BPMNModel to avoid the
-     * lazing loading.
+     * If no metadata is provided, the method creates a metadata object holding the
+     * BPMN raw data as a FileData object. The raw data is needed to create a new
+     * instance of the model in {@link #getBPMNModel(String)}.
      * <p>
      * The Method does not store the data in the database. To store new model data
      * call {@code saveModel}
-     * 
+     *
      */
     public void addModelData(String version, BPMNModel model, ItemCollection metadata) {
-        // pre open all processes
-        // try {
-        // List<BPMNProcess> processes = model.getBpmnProcessList();
-        // // for (BPMNProcess process : processes) {
-        // // process.init();
-        // // }
-        // } catch (BPMNModelException e) {
-        // logger.warning("Failed to open process: " + e.getMessage());
-        // e.printStackTrace();
-        // }
 
         // if metaData not provided create one on the fly...
         if (metadata == null) {
             metadata = new ItemCollection();
-            org.w3c.dom.Document document = model.getDoc();
-            byte[] rawData = null;
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             try {
-                // Convert Document to byte[]
-                TransformerFactory transformerFactory = TransformerFactory.newInstance();
-                Transformer transformer = transformerFactory.newTransformer();
-                DOMSource source = new DOMSource(document);
-                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-                StreamResult result = new StreamResult(outputStream);
-                transformer.transform(source, result);
-                rawData = outputStream.toByteArray();
-            } catch (Exception e) {
-                logger.warning("Failed to convert Document to byte[]: " + e.getMessage());
-                e.printStackTrace();
+                model.writeToOutputStream(model.getDoc(), outputStream);
+                metadata.addFileData(new FileData("model.bpmn", outputStream.toByteArray(), "application/xml", null));
+            } catch (TransformerException e) {
+                logger.warning("Failed to convert model '" + version + "' to byte[]: " + e.getMessage());
             }
-
-            // convert document into a byte array...
-            metadata.addFileData(new FileData("model.bpmn", rawData, null, null));
-
         }
 
         modelDataStore.put(version, new BPMNModelData(version, model, metadata));
-
     }
 
     /**
@@ -318,15 +298,48 @@ public class ModelService {
 
     /**
      * Returns true if the model with the given version is a meta model. A meta
-     * model declares the item {@code workflow.type=meta} in its definitions (see
-     * {@link BPMNUtil#isMetaModel(BPMNModel)}).
+     * model registers the {@link MetaWorkflowPlugin} in its plugin list (item
+     * {@code txtplugins} of the definitions).
      *
      * @param version - model version
      * @return true if the model exists and is a meta model
      */
     public boolean isMetaModel(String version) {
+        return hasPlugin(version, MetaWorkflowPlugin.class);
+    }
+
+    /**
+     * Returns true if the model with the given version is a core model. A core
+     * model registers the {@link CoreWorkflowPlugin} in its plugin list (item
+     * {@code txtplugins} of the definitions).
+     *
+     * @param version - model version
+     * @return true if the model exists and is a meta model
+     */
+    public boolean isCoreModel(String version) {
+        return hasPlugin(version, CoreWorkflowPlugin.class);
+    }
+
+    /**
+     * Returns true if the model with the given version registers the given plugin
+     * class in its plugin list (item {@code txtplugins} of the definitions).
+     *
+     * @param version     - model version
+     * @param pluginClass - plugin class
+     * @return true if the model exists and registers the plugin
+     */
+    private boolean hasPlugin(String version, Class<? extends Plugin> pluginClass) {
         BPMNModelData modelData = version == null ? null : modelDataStore.get(version);
-        return modelData != null && modelData.metaModel;
+        if (modelData == null) {
+            return false;
+        }
+        String pluginName = pluginClass.getName();
+        for (String plugin : modelData.definition.getItemValueList(ITEM_PLUGINS, String.class)) {
+            if (pluginName.equals(plugin.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -560,19 +573,21 @@ public class ModelService {
     /**
      * Internal storage object holing the BPMN Model together with the
      * ItemCollection
+     * <p>
+     * The item 'definition' holds the imixs extension items of the BPMN definitions
+     * element. The items are resolved once when the model is added.
      */
     class BPMNModelData {
         ItemCollection metadata;
+        ItemCollection definition;
         BPMNModel bpmnModel;
         String version;
-        // resolved once - see BPMNUtil.isMetaModel
-        boolean metaModel;
 
         public BPMNModelData(String version, BPMNModel model, ItemCollection metadata) {
             this.metadata = metadata;
             this.bpmnModel = model;
             this.version = version;
-            this.metaModel = BPMNUtil.isMetaModel(model);
+            this.definition = BPMNUtil.getExtensionItems(model, model.getDefinitions());
         }
 
     }

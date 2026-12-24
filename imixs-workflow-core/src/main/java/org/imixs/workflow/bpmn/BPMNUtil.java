@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.logging.Logger;
 
+import org.imixs.workflow.ItemCollection;
+
 import org.openbpmn.bpmn.BPMNModel;
 import org.openbpmn.bpmn.BPMNNS;
 import org.openbpmn.bpmn.BPMNTypes;
@@ -110,14 +112,6 @@ public class BPMNUtil {
     public final static String EVENT_ITEM_TIMER_DELAY_BASE = "timer.delay_base";
     public final static String EVENT_ITEM_TIMER_DELAY_BASE_PROPERTY = "timer.delay_base_property";
 
-    /**
-     * Imixs item of the definitions element declaring the type of a model. A model
-     * with the value {@link #MODEL_TYPE_META} is a meta model. A model without this
-     * item is a core model.
-     */
-    public final static String MODEL_ITEM_WORKFLOW_TYPE = "workflow.type";
-    public final static String MODEL_TYPE_META = "meta";
-
     public static String getNamespace() {
         return "imixs";
     }
@@ -155,25 +149,31 @@ public class BPMNUtil {
     }
 
     /**
-     * Returns true if the given model is a meta model. A meta model declares the
-     * Imixs item {@code workflow.type=meta} in its definitions element. All other
-     * models are core models. The modeler that created the model (the attribute
-     * 'exporter') is not relevant.
+     * Returns all imixs:item elements defined in the extensionElements of a given
+     * BPMN element node as an ItemCollection. Each imixs:item is mapped to an item
+     * with its value list (see {@link #getItemValueList(Element)}).
      * <p>
-     * Note: meta models are exclusive - a meta model is not used as a core model of
-     * another meta model.
+     * The method only reads the model data and does not interpret it. The result is
+     * not cached - a caller accessing the items frequently should hold the result.
      *
-     * @param model - the BPMN model
-     * @return true if the model is a meta model
+     * @param model       - the BPMN model
+     * @param elementNode - the BPMN element node (e.g. model.getDefinitions())
+     * @return ItemCollection with all imixs items - empty if the model or element
+     *         is null or no imixs items are defined
      */
-    public static boolean isMetaModel(BPMNModel model) {
-        if (model != null) {
-            List<String> valueList = getItemValueList(model, model.getDefinitions(), MODEL_ITEM_WORKFLOW_TYPE,
-                    null);
-            return valueList != null && !valueList.isEmpty()
-                    && MODEL_TYPE_META.equalsIgnoreCase(valueList.get(0).trim());
+    public static ItemCollection getExtensionItems(BPMNModel model, Element elementNode) {
+        ItemCollection result = new ItemCollection();
+        if (model == null || elementNode == null) {
+            return result;
         }
-        return false;
+        Element extensionElement = model.findChildNodeByName(elementNode, BPMNNS.BPMN2, "extensionElements");
+        for (Element extensionItem : findAllImixsElements(extensionElement, "item")) {
+            String itemName = extensionItem.getAttribute("name");
+            if (itemName != null && !itemName.isEmpty()) {
+                result.setItemValue(itemName, getItemValueList(extensionItem));
+            }
+        }
+        return result;
     }
 
     /**

@@ -16,7 +16,6 @@
 package org.imixs.workflow.bpmn;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,8 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.openbpmn.bpmn.BPMNModel;
 
 /**
- * Tests the meta workflow support of the ModelManager: the model type
- * 'workflow.type' and the message interface of a core process.
+ * Tests the meta workflow support of the ModelManager: the message interface of
+ * a core process.
  */
 public class TestModelManagerMetaWorkflow {
 
@@ -52,17 +51,6 @@ public class TestModelManagerMetaWorkflow {
         metaModel = workflowContext.fetchModel("project-1.0.0");
         assertNotNull(coreModel);
         assertNotNull(metaModel);
-    }
-
-    /**
-     * The model type is defined by the item 'workflow.type' only - not by the
-     * exporter.
-     */
-    @Test
-    public void testIsMetaModel() {
-        assertTrue(BPMNUtil.isMetaModel(metaModel));
-        assertFalse(BPMNUtil.isMetaModel(coreModel));
-        assertFalse(BPMNUtil.isMetaModel(null));
     }
 
     /**

@@ -163,8 +163,8 @@ public class TestModelService {
 	}
 
 	/**
-	 * Tests the distinction between core and meta models based on the item
-	 * 'workflow.type' of the model definitions.
+	 * Tests the distinction between core and meta models based on the
+	 * MetaWorkflowPlugin in the plugin list of the model definitions.
 	 */
 	@Test
 	public void testMetaAndCoreModels() {
