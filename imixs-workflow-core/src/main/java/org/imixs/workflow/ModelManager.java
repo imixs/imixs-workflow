@@ -381,7 +381,37 @@ public class ModelManager {
             throw new ModelException(ModelException.INVALID_MODEL,
                     "$modelversion " + version + " invalid condition: " + e.getMessage());
         }
+
+        // No element found. Test if the event is directly connected to a plain
+        // Throw Event (no Imixs Event, no Link Event, no outgoing flows). In this
+        // case the flow is terminated and the workitem stays in the current task -
+        // which is the same as if the event points back to the current task.
+        if (isPlainThrowEventTarget(eventElement)) {
+            return findTaskByID(model, workitem.getTaskID());
+        }
         return null;
+    }
+
+    /**
+     * Returns true if the given event has exactly one outgoing sequence flow
+     * pointing to a plain {@code bpmn2:intermediateThrowEvent}. A plain Throw
+     * Event is not an Imixs Event, has no Link definition and no outgoing
+     * sequence flows. End Events are not covered.
+     *
+     * @param eventElement - the current event element
+     * @return true if the event terminates in a plain Throw Event
+     */
+    private boolean isPlainThrowEventTarget(BPMNElementNode eventElement) {
+        Set<SequenceFlow> outFlows = eventElement.getOutgoingSequenceFlows();
+        if (outFlows == null || outFlows.size() != 1) {
+            return false;
+        }
+        BPMNElementNode target = outFlows.iterator().next().getTargetElement();
+        return target != null
+                && BPMNTypes.THROW_EVENT.equals(target.getType())
+                && !BPMNUtil.isImixsEventElement(target)
+                && !BPMNUtil.isLinkCatchEventElement(target)
+                && target.getOutgoingSequenceFlows().isEmpty();
     }
 
     /**

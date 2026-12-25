@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:imixs="http://www.imixs.org/bpmn2" xmlns:open-bpmn="http://open-bpmn.org/XMLSchema" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1" targetNamespace="http://www.imixs.org/bpmn2">
+  <bpmn2:extensionElements>
+    <imixs:item name="txtworkflowmodelversion" type="xs:string">
+      <imixs:value><![CDATA[1.0.0]]></imixs:value>
+    </imixs:item>
+  </bpmn2:extensionElements>
+  <bpmn2:process id="simple" isExecutable="false" name="Simple" processType="Public">
+    <bpmn2:documentation id="documentation_F3vnmw"/>
+    <bpmn2:extensionElements>
+      <open-bpmn:auto-align/>
+    </bpmn2:extensionElements>
+    <bpmn2:startEvent id="StartEvent_1" name="Start">
+      <bpmn2:documentation id="documentation_Oo2s5w"/>
+      <bpmn2:outgoing>SequenceFlow_1</bpmn2:outgoing>
+    </bpmn2:startEvent>
+    <bpmn2:task id="Task_1" imixs:processid="100" name="Task 1">
+      <bpmn2:documentation id="documentation_9neX8A"/>
+      <bpmn2:incoming>SequenceFlow_1</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_2</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_4</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:task id="Task_2" imixs:processid="200" name="Task 2">
+      <bpmn2:documentation id="documentation_HhAKxg"/>
+      <bpmn2:incoming>SequenceFlow_3</bpmn2:incoming>
+      <bpmn2:outgoing>sequenceFlow_kmfI0g</bpmn2:outgoing>
+    </bpmn2:task>
+    <!-- event 10: normal flow to Task 2 -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_1" imixs:activityid="10" name="submit">
+      <bpmn2:documentation id="documentation_JHZc3A"/>
+      <bpmn2:incoming>SequenceFlow_2</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_3</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <!-- event 20: terminates in a plain throw event => stays in Task 1 -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_2" imixs:activityid="20" name="hold">
+      <bpmn2:documentation id="documentation_oGcY0Q"/>
+      <bpmn2:incoming>SequenceFlow_4</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_5</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:intermediateThrowEvent id="ThrowEvent_1" name="done">
+      <bpmn2:documentation id="documentation_C93Epw"/>
+      <bpmn2:incoming>SequenceFlow_5</bpmn2:incoming>
+    </bpmn2:intermediateThrowEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_1" sourceRef="StartEvent_1" targetRef="Task_1">
+      <bpmn2:documentation id="documentation_7nPucA"/>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="SequenceFlow_2" sourceRef="Task_1" targetRef="CatchEvent_1">
+      <bpmn2:documentation id="documentation_X79gjw"/>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="SequenceFlow_3" sourceRef="CatchEvent_1" targetRef="Task_2">
+      <bpmn2:documentation id="documentation_aT1cXQ"/>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="SequenceFlow_4" sourceRef="Task_1" targetRef="CatchEvent_2">
+      <bpmn2:documentation id="documentation_glsDPA"/>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="SequenceFlow_5" sourceRef="CatchEvent_2" targetRef="ThrowEvent_1">
+      <bpmn2:documentation id="documentation_WMNVMg"/>
+    </bpmn2:sequenceFlow>
+    <bpmn2:endEvent id="event_wW7HOQ" name="End">
+      <bpmn2:documentation id="documentation_wqBbVQ"/>
+      <bpmn2:incoming>sequenceFlow_kmfI0g</bpmn2:incoming>
+    </bpmn2:endEvent>
+    <bpmn2:sequenceFlow id="sequenceFlow_kmfI0g" sourceRef="Task_2" targetRef="event_wW7HOQ">
+      <bpmn2:documentation id="documentation_yn3MuQ"/>
+    </bpmn2:sequenceFlow>
+  </bpmn2:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1" name="Default Process Diagram">
+    <bpmndi:BPMNPlane bpmnElement="simple" id="BPMNPlane_1">
+      <bpmndi:BPMNShape bpmnElement="StartEvent_1" id="BPMNShape_1">
+        <dc:Bounds height="36.0" width="36.0" x="70.0" y="58.0"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_d4StPg">
+          <dc:Bounds height="20.0" width="100.0" x="38.0" y="97.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_1" id="BPMNShape_2">
+        <dc:Bounds height="50.0" width="110.0" x="170.0" y="51.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="CatchEvent_1" id="BPMNShape_3">
+        <dc:Bounds height="36.0" width="36.0" x="350.0" y="58.0"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_5tm3sg">
+          <dc:Bounds height="20.0" width="100.0" x="318.0" y="97.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Task_2" id="BPMNShape_4">
+        <dc:Bounds height="50.0" width="110.0" x="460.0" y="51.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="CatchEvent_2" id="BPMNShape_5">
+        <dc:Bounds height="36.0" width="36.0" x="207.0" y="160.0"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_ty0XEA">
+          <dc:Bounds height="20.0" width="100.0" x="175.0" y="199.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="ThrowEvent_1" id="BPMNShape_6">
+        <dc:Bounds height="36.0" width="36.0" x="320.0" y="160.0"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_Cz0g2w">
+          <dc:Bounds height="20.0" width="100.0" x="288.0" y="199.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="event_wW7HOQ" id="BPMNShape_pGnDmg">
+        <dc:Bounds height="36.0" width="36.0" x="637.0" y="58.0"/>
+        <bpmndi:BPMNLabel id="BPMNLabel_d1fffQ">
+          <dc:Bounds height="20.0" width="100.0" x="605.0" y="97.0"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_1" id="BPMNEdge_1">
+        <di:waypoint x="106.0" y="76.0"/>
+        <di:waypoint x="170.0" y="76.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_2" id="BPMNEdge_2">
+        <di:waypoint x="280.0" y="76.0"/>
+        <di:waypoint x="350.0" y="76.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_3" id="BPMNEdge_3">
+        <di:waypoint x="386.0" y="76.0"/>
+        <di:waypoint x="460.0" y="76.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_4" id="BPMNEdge_4">
+        <di:waypoint x="225.0" y="101.0"/>
+        <di:waypoint x="225.0" y="160.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_5" id="BPMNEdge_5">
+        <di:waypoint x="243.0" y="178.0"/>
+        <di:waypoint x="320.0" y="178.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="sequenceFlow_kmfI0g" id="BPMNEdge_fhJkpg" sourceElement="BPMNShape_4" targetElement="BPMNShape_pGnDmg">
+        <di:waypoint x="570.0" y="76.0"/>
+        <di:waypoint x="637.0" y="76.0"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn2:definitions>

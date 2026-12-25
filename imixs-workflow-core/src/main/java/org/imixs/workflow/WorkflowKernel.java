@@ -719,12 +719,12 @@ public class WorkflowKernel {
                 }
 
                 // ==> bpmn2:parallelGateway
-                if (BPMNTypes.PARALLEL_GATEWAY.equals(nextElement.getType())) {
+                if (nextElement != null && BPMNTypes.PARALLEL_GATEWAY.equals(nextElement.getType())) {
                     nextElement = handleParallelGateWay(model, workitem, nextElement, false);
                 }
 
                 // ==> bpmn2:intermediateCatchEvent
-                if (BPMNTypes.CATCH_EVENT.equals(nextElement.getType())) {
+                if (nextElement != null && BPMNTypes.CATCH_EVENT.equals(nextElement.getType())) {
                     // load next event and continue processing live-cycle
                     event = nextElement;
                     workitem.event(event.getItemValueInteger("numactivityid"));
