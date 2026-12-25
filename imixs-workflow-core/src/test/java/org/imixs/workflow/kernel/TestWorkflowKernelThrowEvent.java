@@ -17,6 +17,8 @@ package org.imixs.workflow.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import org.imixs.workflow.ItemCollection;
@@ -85,6 +87,64 @@ public class TestWorkflowKernelThrowEvent {
 			e.printStackTrace();
 			fail();
 		}
+	}
+
+	/**
+	 * Event 30 runs through an exclusive gateway. With _budget <= 100 the
+	 * condition leads to a plain Throw Event - the workitem stays in Task 1
+	 */
+	@Test
+	public void testGatewayToThrowEvent() {
+		ItemCollection workitem = new ItemCollection();
+		workitem.model("1.0.0").task(100).event(30);
+		workitem.setItemValue("_budget", 50.0);
+		try {
+			ItemCollection targetTask = workflowEngine.getWorkflowKernel().eval(workitem);
+			assertNotNull(targetTask);
+			assertEquals(100, targetTask.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID));
+
+			workitem = workflowEngine.getWorkflowKernel().process(workitem);
+			assertEquals(100, workitem.getTaskID());
+			assertEquals(0, workitem.getEventID());
+		} catch (ModelException | PluginException e) {
+			e.printStackTrace();
+			fail();
+		}
+	}
+
+	/**
+	 * Event 30 runs through an exclusive gateway. With _budget > 100 the
+	 * condition leads to Task 2
+	 */
+	@Test
+	public void testGatewayToTask() {
+		ItemCollection workitem = new ItemCollection();
+		workitem.model("1.0.0").task(100).event(30);
+		workitem.setItemValue("_budget", 500.0);
+		try {
+			ItemCollection targetTask = workflowEngine.getWorkflowKernel().eval(workitem);
+			assertNotNull(targetTask);
+			assertEquals(200, targetTask.getItemValueInteger(BPMNUtil.TASK_ITEM_TASKID));
+
+			workitem = workflowEngine.getWorkflowKernel().process(workitem);
+			assertEquals(200, workitem.getTaskID());
+		} catch (ModelException | PluginException e) {
+			e.printStackTrace();
+			fail();
+		}
+	}
+
+	/**
+	 * Event 40 flows to a plain Throw Event and to Task 2 at the same time. This
+	 * is an ambiguous sequence flow and must be rejected.
+	 */
+	@Test
+	public void testAmbiguousThrowEvent() {
+		ItemCollection workitem = new ItemCollection();
+		workitem.model("1.0.0").task(100).event(40);
+		ModelException e = assertThrows(ModelException.class,
+				() -> workflowEngine.getWorkflowKernel().process(workitem));
+		assertTrue(e.getMessage().contains("ambiguous sequence flow"), e.getMessage());
 	}
 
 	/**

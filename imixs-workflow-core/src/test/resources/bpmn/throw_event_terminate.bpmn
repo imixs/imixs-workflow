@@ -19,10 +19,14 @@
       <bpmn2:incoming>SequenceFlow_1</bpmn2:incoming>
       <bpmn2:outgoing>SequenceFlow_2</bpmn2:outgoing>
       <bpmn2:outgoing>SequenceFlow_4</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_6</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_10</bpmn2:outgoing>
     </bpmn2:task>
     <bpmn2:task id="Task_2" imixs:processid="200" name="Task 2">
       <bpmn2:documentation id="documentation_HhAKxg"/>
       <bpmn2:incoming>SequenceFlow_3</bpmn2:incoming>
+      <bpmn2:incoming>SequenceFlow_8</bpmn2:incoming>
+      <bpmn2:incoming>SequenceFlow_12</bpmn2:incoming>
       <bpmn2:outgoing>sequenceFlow_kmfI0g</bpmn2:outgoing>
     </bpmn2:task>
     <!-- event 10: normal flow to Task 2 -->
@@ -63,6 +67,41 @@
     <bpmn2:sequenceFlow id="sequenceFlow_kmfI0g" sourceRef="Task_2" targetRef="event_wW7HOQ">
       <bpmn2:documentation id="documentation_yn3MuQ"/>
     </bpmn2:sequenceFlow>
+    <!-- event 30: exclusive gateway with conditions
+         _budget > 100  => Task 2
+         _budget <= 100 => plain throw event => stays in Task 1 -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_3" imixs:activityid="30" name="check">
+      <bpmn2:incoming>SequenceFlow_6</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_7</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:exclusiveGateway gatewayDirection="Diverging" id="Gateway_1" name="budget?">
+      <bpmn2:incoming>SequenceFlow_7</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_8</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_9</bpmn2:outgoing>
+    </bpmn2:exclusiveGateway>
+    <bpmn2:intermediateThrowEvent id="ThrowEvent_2" name="on hold">
+      <bpmn2:incoming>SequenceFlow_9</bpmn2:incoming>
+    </bpmn2:intermediateThrowEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_6" sourceRef="Task_1" targetRef="CatchEvent_3"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_7" sourceRef="CatchEvent_3" targetRef="Gateway_1"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_8" sourceRef="Gateway_1" targetRef="Task_2">
+      <bpmn2:conditionExpression id="formalExpression_1" xsi:type="bpmn2:tFormalExpression"><![CDATA[(workitem.getItemValueDouble('_budget')>100)]]></bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <bpmn2:sequenceFlow id="SequenceFlow_9" sourceRef="Gateway_1" targetRef="ThrowEvent_2">
+      <bpmn2:conditionExpression id="formalExpression_2" xsi:type="bpmn2:tFormalExpression"><![CDATA[(workitem.getItemValueDouble('_budget')<=100)]]></bpmn2:conditionExpression>
+    </bpmn2:sequenceFlow>
+    <!-- event 40: invalid model - flows to a plain throw event AND to Task 2 -->
+    <bpmn2:intermediateCatchEvent id="CatchEvent_4" imixs:activityid="40" name="ambiguous">
+      <bpmn2:incoming>SequenceFlow_10</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_11</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_12</bpmn2:outgoing>
+    </bpmn2:intermediateCatchEvent>
+    <bpmn2:intermediateThrowEvent id="ThrowEvent_3" name="ambiguous end">
+      <bpmn2:incoming>SequenceFlow_11</bpmn2:incoming>
+    </bpmn2:intermediateThrowEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_10" sourceRef="Task_1" targetRef="CatchEvent_4"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_11" sourceRef="CatchEvent_4" targetRef="ThrowEvent_3"/>
+    <bpmn2:sequenceFlow id="SequenceFlow_12" sourceRef="CatchEvent_4" targetRef="Task_2"/>
   </bpmn2:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1" name="Default Process Diagram">
     <bpmndi:BPMNPlane bpmnElement="simple" id="BPMNPlane_1">
@@ -125,6 +164,55 @@
       <bpmndi:BPMNEdge bpmnElement="sequenceFlow_kmfI0g" id="BPMNEdge_fhJkpg" sourceElement="BPMNShape_4" targetElement="BPMNShape_pGnDmg">
         <di:waypoint x="570.0" y="76.0"/>
         <di:waypoint x="637.0" y="76.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape bpmnElement="CatchEvent_3" id="BPMNShape_7">
+        <dc:Bounds height="36.0" width="36.0" x="207.0" y="260.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Gateway_1" id="BPMNShape_8" isMarkerVisible="true">
+        <dc:Bounds height="50.0" width="50.0" x="300.0" y="253.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="ThrowEvent_2" id="BPMNShape_9">
+        <dc:Bounds height="36.0" width="36.0" x="410.0" y="260.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="CatchEvent_4" id="BPMNShape_10">
+        <dc:Bounds height="36.0" width="36.0" x="207.0" y="360.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="ThrowEvent_3" id="BPMNShape_11">
+        <dc:Bounds height="36.0" width="36.0" x="320.0" y="360.0"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_6" id="BPMNEdge_6">
+        <di:waypoint x="190.0" y="101.0"/>
+        <di:waypoint x="190.0" y="278.0"/>
+        <di:waypoint x="207.0" y="278.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_7" id="BPMNEdge_7">
+        <di:waypoint x="243.0" y="278.0"/>
+        <di:waypoint x="300.0" y="278.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_8" id="BPMNEdge_8">
+        <di:waypoint x="325.0" y="253.0"/>
+        <di:waypoint x="325.0" y="230.0"/>
+        <di:waypoint x="515.0" y="230.0"/>
+        <di:waypoint x="515.0" y="101.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_9" id="BPMNEdge_9">
+        <di:waypoint x="350.0" y="278.0"/>
+        <di:waypoint x="410.0" y="278.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_10" id="BPMNEdge_10">
+        <di:waypoint x="180.0" y="101.0"/>
+        <di:waypoint x="180.0" y="378.0"/>
+        <di:waypoint x="207.0" y="378.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_11" id="BPMNEdge_11">
+        <di:waypoint x="243.0" y="378.0"/>
+        <di:waypoint x="320.0" y="378.0"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="SequenceFlow_12" id="BPMNEdge_12">
+        <di:waypoint x="225.0" y="396.0"/>
+        <di:waypoint x="225.0" y="430.0"/>
+        <di:waypoint x="535.0" y="430.0"/>
+        <di:waypoint x="535.0" y="101.0"/>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
