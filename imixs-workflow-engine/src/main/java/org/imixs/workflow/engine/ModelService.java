@@ -38,7 +38,6 @@ import org.imixs.workflow.Plugin;
 import org.imixs.workflow.WorkflowKernel;
 import org.imixs.workflow.bpmn.BPMNUtil;
 import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
-import org.imixs.workflow.engine.plugins.CoreWorkflowPlugin;
 import org.imixs.workflow.engine.plugins.MetaWorkflowPlugin;
 import org.imixs.workflow.exceptions.AccessDeniedException;
 import org.imixs.workflow.exceptions.ModelException;
@@ -310,6 +309,17 @@ public class ModelService {
     }
 
     /**
+     * Returns true if the given BPMN model is a meta model, e.g. a model posted by
+     * a modeler that is not registered in the model store.
+     *
+     * @param model - BPMN model
+     * @return true if the model is a meta model
+     */
+    public boolean isMetaModel(BPMNModel model) {
+        return hasPlugin(model, MetaWorkflowPlugin.class);
+    }
+
+    /**
      * Returns true if the model with the given version is a core model. A core
      * model registers the {@link CoreWorkflowPlugin} in its plugin list (item
      * {@code txtplugins} of the definitions). Only core models can be started or
@@ -323,37 +333,46 @@ public class ModelService {
     }
 
     /**
-     * Returns true if the model with the given version is a core model. A core
-     * model registers the {@link CoreWorkflowPlugin} in its plugin list (item
-     * {@code txtplugins} of the definitions).
+     * Returns true if the given BPMN model is a core model, e.g. a model posted by
+     * a modeler that is not registered in the model store.
      *
-     * @param version - model version
-     * @return true if the model exists and is a meta model
+     * @param model - BPMN model
+     * @return true if the model is a core model
      */
-    public boolean isCoreModel(String version) {
-        return hasPlugin(version, CoreWorkflowPlugin.class);
+    public boolean isCoreModel(BPMNModel model) {
+        return hasPlugin(model, CoreWorkflowPlugin.class);
     }
 
     /**
-     * Returns true if the model with the given version registers the given plugin
-     * class in its plugin list (item {@code txtplugins} of the definitions).
-     *
+     * Returns true if the registered model with the given version registers the
+     * plugin class. The definition was resolved once when the model was added.
+     * 
      * @param version     - model version
      * @param pluginClass - plugin class
      * @return true if the model exists and registers the plugin
      */
     private boolean hasPlugin(String version, Class<? extends Plugin> pluginClass) {
-        BPMNModelData modelData = version == null ? null : modelDataStore.get(version);
-        if (modelData == null) {
-            return false;
-        }
+        BPMNModelData data = version == null ? null : modelDataStore.get(version);
+        return data != null && hasPlugin(data.definition, pluginClass);
+    }
+
+    /**
+     * Returns true if the given BPMN model registers the plugin class. The
+     * definition is resolved on each call.
+     */
+    private boolean hasPlugin(BPMNModel model, Class<? extends Plugin> pluginClass) {
+        return model != null
+                && hasPlugin(BPMNUtil.getExtensionItems(model, model.getDefinitions()), pluginClass);
+    }
+
+    /**
+     * Returns true if the plugin list (item {@code txtplugins}) of the given model
+     * definition contains the plugin class.
+     */
+    private boolean hasPlugin(ItemCollection definition, Class<? extends Plugin> pluginClass) {
         String pluginName = pluginClass.getName();
-        for (String plugin : modelData.definition.getItemValueList(ITEM_PLUGINS, String.class)) {
-            if (pluginName.equals(plugin.trim())) {
-                return true;
-            }
-        }
-        return false;
+        return definition.getItemValueList(ITEM_PLUGINS, String.class).stream()
+                .anyMatch(plugin -> plugin != null && pluginName.equals(plugin.trim()));
     }
 
     /**

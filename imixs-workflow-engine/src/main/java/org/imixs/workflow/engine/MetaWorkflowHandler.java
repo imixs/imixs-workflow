@@ -165,12 +165,10 @@ public class MetaWorkflowHandler {
                         new Object[] { group, message, metaWorkitem.getUniqueID() });
                 return;
             }
-            logger.log(Level.INFO, "│   ├── metaworkflow {0} triggered by process {1} (''{2}:{3}'')",
+            logger.log(Level.INFO, "│   ├── processing metaworkflow {0} triggered by {1} (''{2}:{3}'')",
                     new Object[] { metaWorkitem.getUniqueID(), senderID, group, message });
             metaWorkitem.event(messageEvent.getItemValueInteger(BPMNUtil.EVENT_ITEM_EVENTID));
             workflowService.processWorkItemByNewTransaction(metaWorkitem);
-            logger.log(Level.INFO, "│   ├── metaworkflow {0} triggered by process {1} (''{2}:{3}'')",
-                    new Object[] { metaWorkitem.getUniqueID(), senderID, group, message });
 
         } catch (WorkflowException | InvalidAccessException | EJBException e) {
             // we also catch EJBExceptions here because we do not want to cancel the timer

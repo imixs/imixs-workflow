@@ -33,9 +33,8 @@ import jakarta.inject.Inject;
 
 /**
  * The CoreWorkflowPlugin controls the communication between a core process and
- * its meta workflow. The communication is based on BPMN Messages only - no
- * Imixs extension items are needed. The plugin is registered in the core
- * models.
+ * its meta workflow. The communication is based on BPMN Messages. The plugin is
+ * registered in the core models related to a meta process.
  * <p>
  * The relation between a core process and its meta instances is stored in the
  * core process by the item {@code $metaprocessRef} holding the $uniqueIDs of
@@ -113,8 +112,8 @@ public class CoreWorkflowPlugin extends AbstractPlugin {
      * current event is an end task, its name is sent as the completion message -
      * unless the process already is in this end task.
      * <p>
-     * As plugins run before the kernel updates $taskID, the target task is
-     * resolved from the model.
+     * As plugins run before the kernel updates $taskID, the target task is resolved
+     * from the model.
      */
     private void publishCompletionMessage(ItemCollection workitem, ItemCollection event, BPMNModel model,
             ModelManager modelManager) throws ModelException {

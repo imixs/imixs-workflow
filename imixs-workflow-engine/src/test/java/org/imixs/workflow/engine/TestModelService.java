@@ -178,13 +178,13 @@ public class TestModelService {
 		assertFalse(modelService.isMetaModel("offer-1.0.0"));
 		assertFalse(modelService.isMetaModel("1.0.0"));
 		assertFalse(modelService.isMetaModel("unknown"));
-		assertFalse(modelService.isMetaModel(null));
+		assertFalse(modelService.isMetaModel((String) null));
 
 		assertTrue(modelService.isCoreModel("offer-1.0.0"));
 		assertFalse(modelService.isCoreModel("project-1.0.0"));
 		assertFalse(modelService.isCoreModel("1.0.0"));
 		assertFalse(modelService.isCoreModel("unknown"));
-		assertFalse(modelService.isCoreModel(null));
+		assertFalse(modelService.isCoreModel((String) null));
 
 		assertEquals(List.of("project-1.0.0"), modelService.getMetaModelVersions());
 		assertEquals(List.of("Project Order"), modelService.findAllMetaWorkflowGroups());
