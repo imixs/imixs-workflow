@@ -35,6 +35,29 @@ In this case the Workflow Event can have an outgoing sequence flow pointing to t
 
 In this example the Loop Event has one incoming and one outgoing sequence flow.
 
+### Loop Events with a Throw Event
+
+In larger models a sequence flow pointing back to the current task can make a diagram hard to read. As an alternative, a Workflow Event can point to a plain BPMN _Intermediate Throw Event_ without any outgoing sequence flow. The Throw Event terminates the flow and the process instance stays in the current task. The behaviour is the same as for a sequence flow pointing back to the current task.
+
+<!-- TODO: add screenshot example_15.png - Task 1 -> Event 'hold' -> Throw Event -->
+
+The Throw Event can also be placed behind a gateway with conditions. In the following example the event 'check' stays in the current task if the '_budget' is less than or equal to 100, otherwise the process instance moves to 'Task 2':
+
+<!-- TODO: add screenshot example_16.png - Event 'check' -> ExclusiveGateway -> Task 2 / Throw Event -->
+
+    Task 1 -> [check] -> <Gateway> -- _budget > 100  --> Task 2
+                                   -- _budget <= 100 --> (Throw Event)
+
+A Throw Event terminates the flow only if all of the following conditions are met:
+
+- it is a plain BPMN _Intermediate Throw Event_ (no Imixs Event ID)
+- it has no Link definition (see [Link Events](#Link_Events))
+- it has no outgoing sequence flows
+
+**Note:** A BPMN _End Event_ has a different meaning in Imixs-Workflow and is not treated as the end of a Loop Event. Also, a Throw Event must not be the outcome of a _Parallel Gateway_ (see [Split Events](#Split_Events)).
+
+If an event can reach a Throw Event and a Task element at the same time (for example by two unconditional sequence flows), the model is ambiguous and the processing is rejected with a `ModelException`.
+
 ## Follow-Up Events
 
 A Workflow Event can also point to another Workflow Event. This is called a _Follow-Up Event_'\*.
