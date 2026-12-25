@@ -169,7 +169,7 @@ public class TestModelService {
 	 * nor a meta model.
 	 */
 	@Test
-	public void testMetaAndCoreModels() {
+	public void testMetaAndCoreModels() throws ModelException {
 		workflowEnvironment.loadBPMNModelFromFile("/bpmn/metaworkflow_core.bpmn");
 		workflowEnvironment.loadBPMNModelFromFile("/bpmn/metaworkflow_meta.bpmn");
 		ModelService modelService = workflowEnvironment.getModelService();
@@ -191,6 +191,16 @@ public class TestModelService {
 
 		// groups of models without the CoreWorkflowPlugin are not offered
 		assertEquals(List.of("Offer"), modelService.findAllCoreWorkflowGroups());
+
+		// static variants on a BPMNModel, e.g. a model posted by a modeler
+		BPMNModel metaModel = modelService.getBPMNModel("project-1.0.0");
+		BPMNModel coreModel = modelService.getBPMNModel("offer-1.0.0");
+		assertTrue(ModelService.isMetaModel(metaModel));
+		assertFalse(ModelService.isCoreModel(metaModel));
+		assertTrue(ModelService.isCoreModel(coreModel));
+		assertFalse(ModelService.isMetaModel(coreModel));
+		assertFalse(ModelService.isMetaModel((BPMNModel) null));
+		assertFalse(ModelService.isCoreModel((BPMNModel) null));
 	}
 
 }

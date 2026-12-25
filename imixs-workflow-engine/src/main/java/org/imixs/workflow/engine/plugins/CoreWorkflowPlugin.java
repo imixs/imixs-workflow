@@ -138,7 +138,7 @@ public class CoreWorkflowPlugin extends AbstractPlugin {
      * @param workitem - the process instance sending the message
      * @param message  - name of the message
      */
-    protected void sendMessage(ItemCollection workitem, String message) {
+    private void sendMessage(ItemCollection workitem, String message) {
         if (message == null || message.isBlank()) {
             return;
         }

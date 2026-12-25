@@ -22,6 +22,7 @@ import org.imixs.workflow.ItemCollection;
 import org.imixs.workflow.ModelManager;
 import org.imixs.workflow.bpmn.BPMNUtil;
 import org.imixs.workflow.engine.MetaWorkflowHandler;
+import org.imixs.workflow.engine.ModelService;
 import org.imixs.workflow.exceptions.InvalidAccessException;
 import org.imixs.workflow.exceptions.ModelException;
 import org.imixs.workflow.exceptions.PluginException;
@@ -52,7 +53,13 @@ import org.openbpmn.bpmn.BPMNTypes;
  * message to be received from a core process (select, published or completion
  * message) and is ignored by the plugin (see {@link MetaWorkflowHandler}). A
  * message not defined by the message interface of the core model is an error of
- * the meta model and causes a PluginException.
+ * the meta model and causes a PluginException. The same applies if the model of
+ * the workflow group is no core model (missing {@link CoreWorkflowPlugin}),
+ * because such a process would never answer.
+ * <p>
+ * The plugin is not intended to be extended. Additional logic, e.g. a data
+ * mapping between a meta instance and a new core process, belongs into a
+ * separate plugin or a CDI observer of the processing events.
  * <p>
  * The messages sent by a core process back to its meta instances are published
  * by the {@link CoreWorkflowPlugin}.
@@ -89,6 +96,13 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 String messageName = message.substring(pos + 1).trim();
                 String version = getWorkflowService().findModelVersionByGroup(workflowGroup);
                 BPMNModel coreModel = modelManager.getModel(version);
+                if (!ModelService.isCoreModel(coreModel)) {
+                    // without the CoreWorkflowPlugin the core process never answers
+                    throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), INVALID_MODEL,
+                            "Meta Workflow Message '" + message + "' refers to the model '" + version
+                                    + "' which is not a core model (missing " + CoreWorkflowPlugin.class.getName()
+                                    + ") - verify the core model");
+                }
 
                 String type = findMessageType(coreModel, workflowGroup, messageName, modelManager);
                 if (type == null) {
@@ -150,7 +164,7 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
      * @param modelManager - model manager instance
      * @return the processed core process
      */
-    protected ItemCollection startCoreProcess(ItemCollection metaWorkitem, ItemCollection initEvent,
+    private ItemCollection startCoreProcess(ItemCollection metaWorkitem, ItemCollection initEvent,
             BPMNModel coreModel, String version, ModelManager modelManager)
             throws PluginException, ModelException {
 
@@ -168,8 +182,6 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
                 .event(initEvent.getItemValueInteger(BPMNUtil.EVENT_ITEM_EVENTID));
         coreProcess.appendItemValueUnique(MetaWorkflowHandler.ITEM_METAPROCESSREF, metaWorkitem.getUniqueID());
 
-        // hook for future data mapping between meta instance and core process
-        prepareCoreProcess(metaWorkitem, coreProcess);
         try {
             coreProcess = getWorkflowService().processWorkItem(coreProcess);
             logger.log(Level.INFO, "├── metaworkflow {0} started core process {1}",
@@ -180,18 +192,6 @@ public class MetaWorkflowPlugin extends AbstractPlugin {
             throw new PluginException(MetaWorkflowPlugin.class.getSimpleName(), CORE_PROCESS_FAILED,
                     "Failed to create core process (" + version + "): " + e.getMessage(), e);
         }
-    }
-
-    /**
-     * Hook method called before a new core process is processed the first time. Can
-     * be overwritten to copy data from the meta instance into the core process. The
-     * default implementation does nothing.
-     *
-     * @param metaWorkitem - the meta instance
-     * @param coreProcess  - the new core process (not yet processed)
-     */
-    protected void prepareCoreProcess(ItemCollection metaWorkitem, ItemCollection coreProcess) {
-        // no op
     }
 
 }

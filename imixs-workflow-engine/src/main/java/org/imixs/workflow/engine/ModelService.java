@@ -311,11 +311,14 @@ public class ModelService {
     /**
      * Returns true if the given BPMN model is a meta model, e.g. a model posted by
      * a modeler that is not registered in the model store.
+     * <p>
+     * The method is static and needs no container, so it can be used by any
+     * class working on a BPMN model.
      *
      * @param model - BPMN model
      * @return true if the model is a meta model
      */
-    public boolean isMetaModel(BPMNModel model) {
+    public static boolean isMetaModel(BPMNModel model) {
         return hasPlugin(model, MetaWorkflowPlugin.class);
     }
 
@@ -335,11 +338,14 @@ public class ModelService {
     /**
      * Returns true if the given BPMN model is a core model, e.g. a model posted by
      * a modeler that is not registered in the model store.
+     * <p>
+     * The method is static and needs no container, so it can be used by any
+     * class working on a BPMN model.
      *
      * @param model - BPMN model
      * @return true if the model is a core model
      */
-    public boolean isCoreModel(BPMNModel model) {
+    public static boolean isCoreModel(BPMNModel model) {
         return hasPlugin(model, CoreWorkflowPlugin.class);
     }
 
@@ -360,7 +366,7 @@ public class ModelService {
      * Returns true if the given BPMN model registers the plugin class. The
      * definition is resolved on each call.
      */
-    private boolean hasPlugin(BPMNModel model, Class<? extends Plugin> pluginClass) {
+    private static boolean hasPlugin(BPMNModel model, Class<? extends Plugin> pluginClass) {
         return model != null
                 && hasPlugin(BPMNUtil.getExtensionItems(model, model.getDefinitions()), pluginClass);
     }
@@ -369,7 +375,7 @@ public class ModelService {
      * Returns true if the plugin list (item {@code txtplugins}) of the given model
      * definition contains the plugin class.
      */
-    private boolean hasPlugin(ItemCollection definition, Class<? extends Plugin> pluginClass) {
+    private static boolean hasPlugin(ItemCollection definition, Class<? extends Plugin> pluginClass) {
         String pluginName = pluginClass.getName();
         return definition.getItemValueList(ITEM_PLUGINS, String.class).stream()
                 .anyMatch(plugin -> plugin != null && pluginName.equals(plugin.trim()));

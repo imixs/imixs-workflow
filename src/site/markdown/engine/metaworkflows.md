@@ -35,7 +35,9 @@ The type of a model is defined by its plugin list (item `txtplugins` of the mode
 - A **meta model** registers the plugin `org.imixs.workflow.engine.plugins.MetaWorkflowPlugin`.
 - A **core model** registers the plugin `org.imixs.workflow.engine.plugins.CoreWorkflowPlugin`.
 
-A model without one of these plugins is a regular workflow model. It is neither a meta model nor a core model and can not be started or selected by a meta model.
+A model without one of these plugins is a regular workflow model. It is neither a meta model nor a core model and can not be started or selected by a meta model. If a meta model refers to a message of such a model, the `MetaWorkflowPlugin` throws a `PluginException` (`INVALID_MODEL`), because the process would never answer.
+
+The plugins are identified by their exact class names and are not intended to be extended. Additional logic, e.g. a data mapping between a meta instance and a new core process, belongs into a separate plugin or a CDI observer of the processing events.
 
 ```xml
 <bpmn2:definitions ...>
@@ -46,7 +48,7 @@ A model without one of these plugins is a regular workflow model. It is neither 
   </bpmn2:extensionElements>
 ```
 
-The `ModelService` provides the methods `isMetaModel(version)`, `isCoreModel(version)`, `getMetaModelVersions()`, `findAllCoreWorkflowGroups()` and `findAllMetaWorkflowGroups()`. The type of a workflow group is defined by its latest model version.
+The `ModelService` provides the methods `isMetaModel(version)`, `isCoreModel(version)`, the static methods `isMetaModel(BPMNModel)` and `isCoreModel(BPMNModel)` for models not registered in the model store (e.g. a model posted by a modeler), `getMetaModelVersions()`, `findAllCoreWorkflowGroups()` and `findAllMetaWorkflowGroups()`. The type of a workflow group is defined by its latest model version.
 
 Meta models are exclusive: a meta model is not used as a core process of another meta model. So the workflow groups of meta models are never offered as core processes.
 
